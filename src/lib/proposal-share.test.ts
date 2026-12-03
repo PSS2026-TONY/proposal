@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { blankDraft, systemComponentRows } from "./proposal-model.ts";
 import { proposalJsonPath, proposalRoofPath, proposalStem } from "./proposal-blob-path.ts";
 import { applySolarNexusImport, parseSolarNexusProject } from "./solar-nexus-xml.ts";
+import { nrelApiKey } from "./nrel-key.ts";
 import {
   customerFirstName,
   isProposalId,
@@ -343,6 +344,11 @@ describe("solar nexus xml", () => {
     assert.equal(proposalJsonPath(stem), `James Davis_${ID}.json`);
     assert.equal(proposalRoofPath(stem), `James Davis_${ID}.roof`);
     assert.equal(proposalStem("  ../James/Davis  ", ID).includes("/"), false);
+  });
+
+  it("uses the public NREL demo key when no key is configured", () => {
+    assert.equal(nrelApiKey({}), "DEMO_KEY");
+    assert.equal(nrelApiKey({ NREL_API_KEY: "  real-key  " }), "real-key");
   });
 });
 
