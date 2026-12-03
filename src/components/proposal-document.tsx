@@ -2,9 +2,6 @@ import { useEffect } from "react";
 import {
   Bar,
   BarChart,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -76,10 +73,7 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
   const roofOn = proposalIncludesRoof(draft);
   const batteryOn = proposalIncludesBattery(draft);
   const roofQuote = quoteRoof(draft);
-  const mix = [
-    { name: "Solar", value: Math.round(math.solarShare) },
-    { name: "Utility", value: Math.round(100 - math.solarShare) },
-  ];
+  const solarShare = Math.max(0, Math.min(100, Math.round(math.solarShare)));
   const eyebrow = !solarOn && roofOn && !batteryOn
     ? "Roofing"
     : !solarOn && batteryOn && !roofOn
@@ -174,19 +168,11 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
         <div className="system-grid system-charts mt-2">
           <div className="rounded-card border border-line px-3 pt-2 pb-1">
             <p className="text-sm font-semibold">Post-solar energy mix</p>
-            <div className="system-chart h-24">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={mix} dataKey="value" nameKey="name" innerRadius={22} outerRadius={36} stroke="none">
-                    <Cell fill="var(--color-accent)" />
-                    <Cell fill="var(--color-line)" />
-                  </Pie>
-                  <Tooltip formatter={(value) => `${value}%`} />
-                </PieChart>
-              </ResponsiveContainer>
+            <div className="system-chart flex h-24 items-center justify-center">
+              <EnergyRing solar={solarShare} />
             </div>
             <p className="text-center text-xs text-muted">
-              Solar {Math.round(math.solarShare)}% · Utility {Math.round(100 - math.solarShare)}%
+              Solar {solarShare}% · Utility {100 - solarShare}%
             </p>
           </div>
           <div className="rounded-card border border-line px-3 pt-2 pb-1">
@@ -228,6 +214,27 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
 
       <ClosingPage />
     </article>
+  );
+}
+
+function EnergyRing({ solar }: { solar: number }) {
+  const r = 16;
+  const c = 2 * Math.PI * r;
+  const solarLength = (solar / 100) * c;
+  return (
+    <svg viewBox="0 0 44 44" className="h-24 w-24" aria-hidden="true">
+      <circle cx="22" cy="22" r={r} fill="none" stroke="var(--color-line)" strokeWidth="8" />
+      <circle
+        cx="22"
+        cy="22"
+        r={r}
+        fill="none"
+        stroke="var(--color-accent)"
+        strokeWidth="8"
+        strokeDasharray={`${solarLength} ${c - solarLength}`}
+        transform="rotate(-90 22 22)"
+      />
+    </svg>
   );
 }
 
