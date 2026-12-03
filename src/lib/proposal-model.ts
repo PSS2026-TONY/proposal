@@ -30,6 +30,35 @@ export function emptyAdders(): AdderPrices {
   };
 }
 
+export type BatteryBrandId = "franklin" | "tesla" | "enphase";
+
+export type BatteryOffer = {
+  selected: boolean;
+  capacityKwh: number;
+  price: number;
+};
+
+export type BatteryOffers = Record<BatteryBrandId, BatteryOffer>;
+
+export const BATTERY_BRANDS: readonly {
+  id: BatteryBrandId;
+  label: string;
+  model: string;
+  defaultKwh: number;
+}[] = [
+  { id: "franklin", label: "Franklin", model: "FranklinWH aPower 2", defaultKwh: 15 },
+  { id: "tesla", label: "Tesla", model: "Tesla Powerwall 3", defaultKwh: 13.5 },
+  { id: "enphase", label: "Enphase", model: "Enphase IQ Battery 10C", defaultKwh: 10 },
+];
+
+export function emptyBatteryOffers(): BatteryOffers {
+  return {
+    franklin: { selected: false, capacityKwh: 15, price: 0 },
+    tesla: { selected: false, capacityKwh: 13.5, price: 0 },
+    enphase: { selected: false, capacityKwh: 10, price: 0 },
+  };
+}
+
 export type UtilityChoice = {
   id: string;
   name: string;
@@ -84,6 +113,20 @@ export type ProposalDraft = {
   termYears: number;
   paymentOverride: string;
   imageDataUrl: string | null;
+  imageSource: "" | "aurora" | "google" | "none";
+  includeSolar: boolean;
+  includeRoof: boolean;
+  includeBattery: boolean;
+  wholeRoofSqFt: number;
+  slopedAreaSqFt: number;
+  flatSqFt: number;
+  segmentCount: number;
+  roofPricePerSq: number;
+  roofWastePercent: number;
+  flatRoofAdderPerSq: number;
+  includeRoofDumpster: boolean;
+  roofDumpsterPrice: number;
+  batteryOffers: BatteryOffers;
 };
 
 export const SAMPLE_DESIGN = "/sample-design.png";
@@ -192,12 +235,41 @@ export function pricePerWattFor(draft: ProposalDraft, product: Product): number 
   return draft.pricePerWatt || 0;
 }
 
+export function proposalIncludesSolar(draft: ProposalDraft): boolean {
+  return draft.includeSolar !== false;
+}
+
+export function proposalIncludesRoof(draft: ProposalDraft): boolean {
+  return draft.includeRoof === true;
+}
+
+export function proposalIncludesBattery(draft: ProposalDraft): boolean {
+  return draft.includeBattery === true;
+}
+
+export function selectedBatteryOffers(draft: ProposalDraft): { brand: (typeof BATTERY_BRANDS)[number]; offer: BatteryOffer }[] {
+  const offers = draft.batteryOffers ?? emptyBatteryOffers();
+  return BATTERY_BRANDS.flatMap((brand) => {
+    const offer = offers[brand.id];
+    return offer?.selected ? [{ brand, offer }] : [];
+  });
+}
+
+export function batteryOfferDollars(draft: ProposalDraft): number {
+  if (!proposalIncludesBattery(draft)) return 0;
+  return roundMoney(selectedBatteryOffers(draft).reduce((sum, item) => sum + (item.offer.price || 0), 0));
+}
+
 export function extrasDollars(draft: ProposalDraft): number {
-  const battery = draft.batteryModel ? draft.batteryPrice || 0 : 0;
-  const generator =
-    isFranklinBattery(draft.batteryModel ?? "") && draft.generatorSmartModule
-      ? draft.generatorSmartModulePrice || 0
+  const battery = proposalIncludesBattery(draft)
+    ? batteryOfferDollars(draft)
+    : draft.batteryModel
+      ? draft.batteryPrice || 0
       : 0;
+  const franklin = proposalIncludesBattery(draft)
+    ? draft.batteryOffers?.franklin?.selected === true
+    : isFranklinBattery(draft.batteryModel ?? "");
+  const generator = franklin && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
   const adders = ADDERS.reduce((sum, adder) => sum + (draft.adders?.[adder.id] || 0), 0);
   return roundMoney(battery + generator + adders);
 }
@@ -245,14 +317,23 @@ export function priceLines(draft: ProposalDraft): PriceLine[] {
       amount: pvSystemDollars(draft, "cash"),
     },
   ];
-  if (draft.batteryModel && (draft.batteryPrice || 0) > 0) {
+  if (!proposalIncludesBattery(draft) && draft.batteryModel && (draft.batteryPrice || 0) > 0) {
     lines.push({ label: "Batteries", amount: draft.batteryPrice });
   }
-  if (
-    isFranklinBattery(draft.batteryModel ?? "") &&
-    draft.generatorSmartModule &&
-    (draft.generatorSmartModulePrice || 0) > 0
-  ) {
+  if (proposalIncludesBattery(draft)) {
+    for (const item of selectedBatteryOffers(draft)) {
+      if ((item.offer.price || 0) > 0) {
+        lines.push({
+          label: `${item.brand.label} · ${item.offer.capacityKwh} kWh`,
+          amount: item.offer.price,
+        });
+      }
+    }
+  }
+  const franklin = proposalIncludesBattery(draft)
+    ? draft.batteryOffers?.franklin?.selected === true
+    : isFranklinBattery(draft.batteryModel ?? "");
+  if (franklin && draft.generatorSmartModule && (draft.generatorSmartModulePrice || 0) > 0) {
     lines.push({ label: "Generator Smart Module", amount: draft.generatorSmartModulePrice });
   }
   for (const adder of ADDERS) {
@@ -395,6 +476,20 @@ export function blankDraft(): ProposalDraft {
     termYears: 25,
     paymentOverride: "",
     imageDataUrl: null,
+    imageSource: "",
+    includeSolar: true,
+    includeRoof: false,
+    includeBattery: false,
+    wholeRoofSqFt: 0,
+    slopedAreaSqFt: 0,
+    flatSqFt: 0,
+    segmentCount: 0,
+    roofPricePerSq: 777,
+    roofWastePercent: 15,
+    flatRoofAdderPerSq: 1000,
+    includeRoofDumpster: true,
+    roofDumpsterPrice: 600,
+    batteryOffers: emptyBatteryOffers(),
   };
 }
 
@@ -539,10 +634,11 @@ export function systemComponentRows(draft: ProposalDraft): SystemComponentRow[] 
       detail: displayModel(draft.inverterModel),
     });
   }
-  if ((draft.batteryCount ?? 0) > 0) {
+  if (!proposalIncludesBattery(draft) && (draft.batteryCount ?? 0) > 0) {
     rows.push({ label: "Batteries", qty: `(${draft.batteryCount})`, detail: draft.batteryModel });
   }
   if (
+    !proposalIncludesBattery(draft) &&
     isFranklinBattery(draft.batteryModel ?? "") &&
     draft.generatorSmartModule &&
     (draft.batteryCount ?? 0) > 0

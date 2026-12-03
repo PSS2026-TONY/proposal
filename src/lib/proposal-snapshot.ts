@@ -1,7 +1,10 @@
 import {
   ADDERS,
+  BATTERY_BRANDS,
   emptyAdders,
+  emptyBatteryOffers,
   type AdderPrices,
+  type BatteryOffers,
   type FinanceOffers,
   type PriceMode,
   type Product,
@@ -109,6 +112,25 @@ export function parseProposalDraft(input: unknown): ProposalDraft {
     termYears: finite(record.termYears, 0, 100, 0),
     paymentOverride: str(record.paymentOverride, 40),
     imageDataUrl,
+    imageSource:
+      record.imageSource === "google" || record.imageSource === "none" || record.imageSource === "aurora"
+        ? record.imageSource
+        : imageDataUrl
+          ? "aurora"
+          : "",
+    includeSolar: record.includeSolar !== false,
+    includeRoof: record.includeRoof === true,
+    includeBattery: record.includeBattery === true,
+    wholeRoofSqFt: finite(record.wholeRoofSqFt, 0, 10_000_000, 0),
+    slopedAreaSqFt: finite(record.slopedAreaSqFt, 0, 10_000_000, 0),
+    flatSqFt: finite(record.flatSqFt, 0, 10_000_000, 0),
+    segmentCount: finite(record.segmentCount, 0, 10_000, 0),
+    roofPricePerSq: finite(record.roofPricePerSq, 0, 100_000, 777),
+    roofWastePercent: finite(record.roofWastePercent, 0, 100, 15),
+    flatRoofAdderPerSq: finite(record.flatRoofAdderPerSq, 0, 100_000, 1000),
+    includeRoofDumpster: record.includeRoofDumpster !== false,
+    roofDumpsterPrice: finite(record.roofDumpsterPrice, 0, 100_000_000, 600),
+    batteryOffers: parseBatteryOffers(record.batteryOffers),
   };
 }
 
@@ -162,6 +184,20 @@ export function snapshotFromDraft(
     apr: draft.apr,
     termYears: draft.termYears,
     paymentOverride: draft.paymentOverride,
+    imageSource: draft.imageSource === "google" || draft.imageSource === "none" ? draft.imageSource : draft.imageDataUrl ? "aurora" : "",
+    includeSolar: draft.includeSolar !== false,
+    includeRoof: draft.includeRoof === true,
+    includeBattery: draft.includeBattery === true,
+    wholeRoofSqFt: draft.wholeRoofSqFt,
+    slopedAreaSqFt: draft.slopedAreaSqFt,
+    flatSqFt: draft.flatSqFt,
+    segmentCount: draft.segmentCount,
+    roofPricePerSq: draft.roofPricePerSq,
+    roofWastePercent: draft.roofWastePercent,
+    flatRoofAdderPerSq: draft.flatRoofAdderPerSq,
+    includeRoofDumpster: draft.includeRoofDumpster !== false,
+    roofDumpsterPrice: draft.roofDumpsterPrice,
+    batteryOffers: draft.batteryOffers ?? emptyBatteryOffers(),
   };
   return {
     roof,
@@ -295,6 +331,22 @@ function parseOffers(value: unknown): FinanceOffers | undefined {
     ownership: record.ownership === true,
     propel: record.propel === true,
   };
+}
+
+function parseBatteryOffers(value: unknown): BatteryOffers {
+  const offers = emptyBatteryOffers();
+  const record = asRecord(value);
+  if (!record) return offers;
+  for (const brand of BATTERY_BRANDS) {
+    const offer = asRecord(record[brand.id]);
+    if (!offer) continue;
+    offers[brand.id] = {
+      selected: offer.selected === true,
+      capacityKwh: finite(offer.capacityKwh, 0, 10_000, brand.defaultKwh),
+      price: finite(offer.price, 0, 100_000_000, 0),
+    };
+  }
+  return offers;
 }
 
 function optionalFinite(value: unknown, min: number, max: number): number | undefined {
