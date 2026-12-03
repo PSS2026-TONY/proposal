@@ -617,6 +617,31 @@ export function ProposalStudio() {
                         step="0.01"
                         onChange={(price) => patchBattery(brand.id, { price })}
                       />
+                      {brand.id === "tesla" && offer.selected && (
+                        <>
+                          <label className="flex items-center gap-2 text-sm font-medium">
+                            <input
+                              type="checkbox"
+                              checked={draft.teslaExpansionPack ?? false}
+                              onChange={(event) =>
+                                patch({
+                                  teslaExpansionPack: event.target.checked,
+                                  teslaExpansionPackPrice: draft.teslaExpansionPackPrice || 9000,
+                                })
+                              }
+                            />
+                            Expansion Pack
+                          </label>
+                          {draft.teslaExpansionPack && (
+                            <Num
+                              label="Expansion Pack ($)"
+                              value={draft.teslaExpansionPackPrice ?? 9000}
+                              step="0.01"
+                              onChange={(teslaExpansionPackPrice) => patch({ teslaExpansionPackPrice })}
+                            />
+                          )}
+                        </>
+                      )}
                       {brand.id === "franklin" && offer.selected && (
                         <>
                           <label className="flex items-center gap-2 text-sm font-medium">

@@ -272,7 +272,9 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
         const capacityKwh = Math.round(count * brand.defaultKwh * 10) / 10;
         const generator =
           brand.id === "franklin" && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
-        const price = Math.round(((offer.price || 0) + generator) * 100) / 100;
+        const expansion =
+          brand.id === "tesla" && draft.teslaExpansionPack ? draft.teslaExpansionPackPrice || 0 : 0;
+        const price = Math.round(((offer.price || 0) + generator + expansion) * 100) / 100;
         const payment = monthlyPayment(price, BATTERY_APR, draft.termYears);
         return (
           <section key={brand.id} className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
@@ -282,6 +284,7 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
               {count} × {brand.model} · {brand.defaultKwh} kWh each · {capacityKwh} kWh
             </p>
             {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
+            {expansion > 0 ? <p className="mt-1 text-sm text-muted">Expansion Pack {money(expansion)}</p> : null}
             <p className="mt-4 font-display text-4xl font-semibold text-accent">{money(price)}</p>
             <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">Credit Human amount</p>
             <p className="mt-2 text-sm text-muted">

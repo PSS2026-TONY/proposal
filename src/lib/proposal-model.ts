@@ -115,6 +115,8 @@ export type ProposalDraft = {
   evChargerModel: string;
   generatorSmartModule: boolean;
   generatorSmartModulePrice: number;
+  teslaExpansionPack: boolean;
+  teslaExpansionPackPrice: number;
   systemKw: number;
   yearOneKwh: number;
   monthlyBill: number;
@@ -349,6 +351,14 @@ export function priceLines(draft: ProposalDraft): PriceLine[] {
   if (franklin && draft.generatorSmartModule && (draft.generatorSmartModulePrice || 0) > 0) {
     lines.push({ label: "Generator Smart Module", amount: draft.generatorSmartModulePrice });
   }
+  if (
+    proposalIncludesBattery(draft) &&
+    draft.batteryOffers?.tesla?.selected === true &&
+    draft.teslaExpansionPack &&
+    (draft.teslaExpansionPackPrice || 0) > 0
+  ) {
+    lines.push({ label: "Tesla Expansion Pack", amount: draft.teslaExpansionPackPrice });
+  }
   for (const adder of ADDERS) {
     const amount = draft.adders?.[adder.id] || 0;
     if (amount > 0) lines.push({ label: adder.label, amount });
@@ -472,6 +482,8 @@ export function blankDraft(): ProposalDraft {
     evChargerModel: "",
     generatorSmartModule: false,
     generatorSmartModulePrice: 0,
+    teslaExpansionPack: false,
+    teslaExpansionPackPrice: 9000,
     systemKw: 11.5,
     yearOneKwh: 13409,
     monthlyBill: 224.25,
