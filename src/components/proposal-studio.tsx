@@ -9,12 +9,12 @@ import {
   INVERTERS,
   PANELS,
   blankDraft,
-  compute,
   dateInputValue,
   designSrc,
   emptyAdders,
   equipmentGroups,
   fileToDesignUrl,
+  financeOffers,
   isEnphaseInverter,
   isFranklinBattery,
   money,
@@ -23,15 +23,14 @@ import {
   panelWatts,
   PREPARERS,
   preparerEmail,
-  pvSystemDollars,
   productTitle,
   srecCaption,
   monthlySrec,
+  optionContractPrice,
   syncEquipment,
+  selectedProducts,
   utilityRateLabel,
   withContractPrice,
-  type PriceMode,
-  type Product,
   type ProposalDraft,
   type UtilityChoice,
 } from "@/lib/proposal-model";
@@ -519,83 +518,51 @@ export function ProposalStudio() {
             )}
           </section>
 
-          <section className="space-y-3 rounded-card border border-line bg-card p-4">
+          <section className="space-y-3 rounded-card border border-line bg-card p-4 lg:col-span-2">
             <h2 className="font-display text-lg font-semibold">Numbers</h2>
-            <label className="block text-sm font-medium">
-              Product
-              <select
-                value={draft.product}
-                onChange={(event) => {
-                  const product = event.target.value as Product;
-                  patch({
-                    product,
-                    termYears: product === "ownership" ? 20 : 25,
-                    apr: product === "cash" ? 0 : draft.apr || 8.99,
-                  });
-                }}
-                className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2"
-              >
-                <option value="propel">PROPEL prepaid ESA</option>
-                <option value="ownership">Credit Human Credit Union</option>
-                <option value="cash">Cash</option>
-              </select>
-            </label>
-            <label className="block text-sm font-medium">
-              PV system
-              <div className="mt-1 flex items-center gap-3">
-                <input
-                  type="number"
-                  step={(draft.priceMode ?? "total") === "perWatt" ? "0.01" : "1"}
-                  value={
-                    (draft.priceMode ?? "total") === "perWatt"
-                      ? draft.pricePerWatt || 0
-                      : draft.pvPrice ?? draft.price
-                  }
-                  onChange={(event) => {
-                    const amount = event.target.value === "" ? 0 : Number(event.target.value);
-                    if ((draft.priceMode ?? "total") === "perWatt") patch({ pricePerWatt: amount });
-                    else patch({ pvPrice: amount });
-                  }}
-                  className="w-full rounded-lg border border-line bg-card px-3 py-2 font-normal"
-                />
-                <label className="flex items-center gap-1 font-normal">
-                  <input
-                    type="radio"
-                    name="price-mode"
-                    checked={(draft.priceMode ?? "total") === "total"}
-                    onChange={() =>
-                      patch({
-                        priceMode: "total" satisfies PriceMode,
-                        pvPrice: pvSystemDollars(draft),
-                      })
-                    }
-                  />
-                  $
-                </label>
-                <label className="flex items-center gap-1 whitespace-nowrap font-normal">
-                  <input
-                    type="radio"
-                    name="price-mode"
-                    checked={draft.priceMode === "perWatt"}
-                    onChange={() => {
-                      const watts = (draft.systemKw || 0) * 1000;
-                      const dollars = pvSystemDollars(draft);
-                      patch({
-                        priceMode: "perWatt",
-                        pricePerWatt: watts > 0 ? Math.round((dollars / watts) * 100) / 100 : draft.pricePerWatt || 0,
-                      });
-                    }}
-                  />
-                  $/Wstc
-                </label>
-              </div>
-              <span className="mt-1 block text-xs font-normal text-muted">
-                {(draft.priceMode ?? "total") === "perWatt"
-                  ? `${draft.systemKw.toFixed(3)} kW DC × $${(draft.pricePerWatt || 0).toFixed(2)}/W = ${money(pvSystemDollars(draft))}`
-                  : `PV system ${money(pvSystemDollars(draft))}`}
-                {(draft.price ?? 0) !== pvSystemDollars(draft) ? ` · Job total ${money(draft.price)}` : ""}
-              </span>
-            </label>
+            <div className="grid gap-3 sm:grid-cols-3">
+              {(
+                [
+                  ["cash", "Cash"],
+                  ["ownership", "Credit Human loan"],
+                  ["propel", "Prepaid ESA"],
+                ] as const
+              ).map(([id, label]) => {
+                const offers = financeOffers(draft);
+                return (
+                  <label key={id} className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium">
+                    <input
+                      type="checkbox"
+                      checked={offers[id]}
+                      onChange={() => {
+                        const next = { ...financeOffers(draft), [id]: !offers[id] };
+                        patch({ offers: next });
+                      }}
+                    />
+                    {label}
+                  </label>
+                );
+              })}
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <Num
+                label="Cash & loan price ($/W)"
+                value={draft.cashLoanPricePerWatt ?? draft.pricePerWatt ?? 0}
+                step="0.01"
+                onChange={(cashLoanPricePerWatt) =>
+                  patch({ cashLoanPricePerWatt, pricePerWatt: cashLoanPricePerWatt, priceMode: "perWatt" })
+                }
+                hint={`${draft.systemKw.toFixed(3)} kW × $${(draft.cashLoanPricePerWatt ?? draft.pricePerWatt ?? 0).toFixed(2)}/W = ${money(optionContractPrice({ ...draft, cashLoanPricePerWatt: draft.cashLoanPricePerWatt ?? draft.pricePerWatt ?? 0 }, "cash"))}`}
+              />
+              <Num
+                label="Prepaid ESA price ($/W)"
+                value={draft.esaPricePerWatt ?? draft.pricePerWatt ?? 0}
+                step="0.01"
+                onChange={(esaPricePerWatt) => patch({ esaPricePerWatt })}
+                hint={`${draft.systemKw.toFixed(3)} kW × $${(draft.esaPricePerWatt ?? draft.pricePerWatt ?? 0).toFixed(2)}/W = ${money(optionContractPrice(draft, "propel"))}`}
+              />
+            </div>
+            <p className="text-xs text-muted">Cash and the Credit Human loan share the first price. The prepaid ESA uses the second.</p>
             <div className="space-y-3 rounded-lg border border-line p-3">
               <h3 className="text-sm font-semibold">Adders</h3>
               {ADDERS.map((adder) => (
@@ -647,7 +614,7 @@ export function ProposalStudio() {
               />
               <span className="mt-1 block text-xs font-normal text-muted">{srecCaption(draft.state ?? "")}</span>
             </label>
-            {draft.product !== "cash" && (
+            {(financeOffers(draft).ownership || financeOffers(draft).propel) && (
               <>
                 <div className="flex flex-wrap gap-2">
                   {RATES.map((rate) => (
@@ -730,14 +697,6 @@ export function ProposalStudio() {
 }
 
 function AgreementSnapshot({ draft }: { draft: ProposalDraft }) {
-  const math = compute(draft);
-  const years = Number.isInteger(draft.termYears) ? String(draft.termYears) : draft.termYears.toFixed(1);
-  const payment =
-    draft.product === "cash"
-      ? "Cash at signing"
-      : draft.product === "ownership"
-        ? `$0 for 6 months, then ${money(math.payment)} / mo · ${draft.apr.toFixed(2)}% · ${years} yr · Credit Human`
-        : `${money(math.payment)} / mo · ${draft.apr.toFixed(2)}% · ${draft.termYears} yr`;
   const equipment = [
     `${draft.moduleCount}× ${draft.moduleModel}`,
     `${draft.inverterCount}× ${draft.inverterModel}`,
@@ -751,9 +710,9 @@ function AgreementSnapshot({ draft }: { draft: ProposalDraft }) {
     ["Site", draft.address],
     ["System", `${draft.systemKw.toFixed(3)} kW DC · ${draft.yearOneKwh.toLocaleString()} kWh year one`],
     ["Equipment", equipment],
-    ["Price", money(draft.price)],
-    ["Payment", payment],
-    ["Product", productTitle(draft.product)],
+    ["Cash & loan", money(optionContractPrice(draft, "cash"))],
+    ["Prepaid ESA", money(optionContractPrice(draft, "propel"))],
+    ["Options", selectedProducts(draft).map((product) => productTitle(product)).join(", ") || "None"],
     ["Prepared", `${draft.preparedBy} · ${formatProposalDate(draft.date)}`],
   ];
   return (

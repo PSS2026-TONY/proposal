@@ -11,23 +11,24 @@ import {
 } from "recharts";
 import {
   compute,
+  computeFor,
   designSrc,
   formatProposalDate,
   money,
   monthlyPayment,
+  optionContractPrice,
   preparerEmail,
-  priceLines,
   productTitle,
-  srecCaption,
+  selectedProducts,
   systemComponentRows,
   utilityRateLabel,
+  type Product,
   type ProposalDraft,
 } from "@/lib/proposal-model";
 
 export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
   const math = compute(draft);
   const src = designSrc(draft);
-  const rates = draft.product === "propel" ? [8.99, 9.99, 10.99] : [draft.apr];
   const mix = [
     { name: "Solar", value: Math.round(math.solarShare) },
     { name: "Utility", value: Math.round(100 - math.solarShare) },
@@ -138,111 +139,7 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
         </div>
       </section>
 
-      <section className="proposal-sheet rounded-card border border-line bg-card p-6 shadow-sm">
-        <p className="text-xs font-semibold tracking-widest text-accent uppercase">The numbers</p>
-        <h2 className="font-display mt-1 text-3xl font-semibold">{productTitle(draft.product)}</h2>
-        <p className="mt-3 font-display text-3xl font-semibold text-accent">{money(draft.price)}</p>
-        <p className="text-xs font-semibold tracking-wide text-accent uppercase">
-          {draft.product === "propel" ? "Prepaid baseline ESA amount" : "Solution price"}
-        </p>
-        {priceLines(draft).length > 1 && (
-          <dl className="mt-3 space-y-1 text-sm">
-            {priceLines(draft).map((line) => (
-              <div key={line.label} className="flex justify-between gap-4">
-                <dt className="text-muted">{line.label}</dt>
-                <dd>{money(line.amount)}</dd>
-              </div>
-            ))}
-          </dl>
-        )}
-        <p className="mt-2 text-sm text-muted">
-          {draft.product === "cash"
-            ? "Paid in full. Incentives stay with the homeowner."
-            : draft.product === "ownership"
-              ? `Credit Human · ${formatYears(draft.termYears)} years at ${draft.apr.toFixed(2)}% APR · $0 for 6 months, then ${money(math.payment)}/mo`
-              : `${draft.termYears} year · ${draft.apr.toFixed(2)}%${draft.paymentOverride.trim() ? " · payment entered manually" : ""}`}
-        </p>
-
-        <div className="mt-5 grid gap-4 sm:grid-cols-3">
-          <Stat label="Year 1 monthly savings" value={money(math.monthlySavings)} />
-          <Stat label="Estimated monthly payment" value={money(math.payment)} />
-          <Stat label="25-year savings" value={money(math.lifetimeSavings, 0)} />
-        </div>
-
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-md text-sm">
-            <thead>
-              <tr className="border-b border-line text-left">
-                <th className="py-2 font-semibold text-accent">Monthly cost</th>
-                <th className="py-2 font-semibold">Utility only</th>
-                <th className="py-2 font-semibold">With solar</th>
-              </tr>
-            </thead>
-            <tbody>
-              <Row label="Average remaining electric bill" a={money(draft.monthlyBill)} b={money(draft.remainingBill)} />
-              <Row
-                label={draft.product === "ownership" ? "Monthly solar payments after month 6" : "Monthly solar payments"}
-                a={money(0)}
-                b={money(math.payment)}
-              />
-              <Row label="Minus monthly average SREC" a={money(0)} b={draft.monthlyRec > 0 ? `-${money(draft.monthlyRec)}` : money(0)} />
-              <Row label="Total average monthly payments" a={money(math.totalUtility)} b={money(math.totalSolar)} strong />
-            </tbody>
-          </table>
-          <p className="mt-2 text-xs text-muted">{srecCaption(draft.state ?? "")}</p>
-        </div>
-
-        <p className="mt-5 text-lg">
-          Over the next 25 years, you would pay{" "}
-          <span className="font-semibold text-accent">{money(math.utility25, 0)}</span> to the utility.
-          Not including the utility price going up one penny to inflation.
-        </p>
-
-        {draft.product === "propel" && (
-          <div className="mt-5 overflow-x-auto">
-            <table className="w-full min-w-md text-sm">
-              <thead>
-                <tr className="bg-accent text-left text-accent-ink">
-                  <th className="px-3 py-2 font-medium">Prepaid rate</th>
-                  {rates.map((rate) => (
-                    <th key={rate} className="px-3 py-2 font-medium">
-                      {rate.toFixed(2)}%
-                    </th>
-                  ))}
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-line">
-                  <td className="px-3 py-2">Monthly payment</td>
-                  {rates.map((rate) => (
-                    <td key={rate} className="px-3 py-2">
-                      {money(monthlyPayment(draft.price, rate, draft.termYears))}
-                    </td>
-                  ))}
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        )}
-
-        {draft.product === "ownership" && (
-          <CreditHumanChart price={draft.price} apr={draft.apr} years={draft.termYears} payment={math.payment} />
-        )}
-
-        {draft.product === "cash" && math.paybackYears != null && (
-          <p className="mt-4 text-sm">
-            First-year utility savings {money(math.yearOneUtility, 0)} · REC {money(math.yearOneRec)} ·
-            simple payback {math.paybackYears.toFixed(1)} years.
-          </p>
-        )}
-
-        <p className="mt-6 text-xs leading-relaxed text-muted">
-          Estimates use the numbers entered for this proposal and a typical seasonal production shape scaled
-          to year-one kWh. REC prices move daily and are not guaranteed. A financed payment assumes approval
-          for that product. Public Service Solar is not a lender and does not guarantee incentives or utility
-          rates.
-        </p>
-      </section>
+      <FinanceBoard draft={draft} />
 
       <ClosingPage />
     </article>
@@ -324,6 +221,125 @@ const CREDIT_HUMAN_URL =
 const PROPEL_URL = "https://go.concertfin.com/r/910eb0844f0c";
 const PROJECTS_URL =
   "https://portfolio.realworklabs.com/X7WrJKAEqn?box=47.24984680413558%2C-63.417740673920704%2C31.91541684514787%2C-85.63209689335686";
+
+function FinanceBoard({ draft }: { draft: ProposalDraft }) {
+  const products = selectedProducts(draft);
+  const columns = products.length >= 3 ? "md:grid-cols-3" : products.length === 2 ? "md:grid-cols-2" : "";
+  const loan = products.includes("ownership") ? computeFor(draft, "ownership") : null;
+  const esaPrice = optionContractPrice(draft, "propel");
+  const rates = [8.99, 9.99, 10.99];
+  return (
+    <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+      <p className="text-xs font-semibold tracking-widest text-accent uppercase">The numbers</p>
+      <h2 className="font-display mt-1 text-2xl font-semibold">Ways to pay</h2>
+      {products.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">No financing option is selected.</p>
+      ) : (
+        <div className={`mt-4 grid gap-3 ${columns}`}>
+          {products.map((product) => (
+            <FinanceColumn key={product} draft={draft} product={product} />
+          ))}
+        </div>
+      )}
+      <p className="mt-5 text-sm">
+        Over the next 25 years, you would pay{" "}
+        <span className="font-semibold text-accent">{money(compute(draft).utility25, 0)}</span> to the utility.
+        Not including the utility price going up one penny to inflation.
+      </p>
+      {loan && (
+        <CreditHumanChart
+          price={optionContractPrice(draft, "ownership")}
+          apr={draft.apr}
+          years={draft.termYears}
+          payment={loan.payment}
+        />
+      )}
+      {products.includes("propel") && (
+        <div className="mt-5 overflow-x-auto">
+          <table className="w-full min-w-md text-sm">
+            <thead>
+              <tr className="bg-accent text-left text-accent-ink">
+                <th className="px-3 py-2 font-medium">Prepaid rate</th>
+                {rates.map((rate) => (
+                  <th key={rate} className="px-3 py-2 font-medium">
+                    {rate.toFixed(2)}%
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              <tr className="border-b border-line">
+                <td className="px-3 py-2">Monthly payment</td>
+                {rates.map((rate) => (
+                  <td key={rate} className="px-3 py-2">
+                    {money(monthlyPayment(esaPrice, rate, draft.termYears))}
+                  </td>
+                ))}
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      )}
+      <p className="mt-6 text-xs leading-relaxed text-muted">
+        Estimates use the numbers entered for this proposal and a typical seasonal production shape scaled to
+        year-one kWh. REC prices move daily and are not guaranteed. A financed payment assumes approval for
+        that product. Public Service Solar is not a lender and does not guarantee incentives or utility rates.
+      </p>
+    </section>
+  );
+}
+
+function FinanceColumn({ draft, product }: { draft: ProposalDraft; product: Product }) {
+  const math = computeFor(draft, product);
+  const price = optionContractPrice(draft, product);
+  const hidden: string[] = [];
+  const tiles: { label: string; value: string }[] = [];
+  const pushSavings = (label: string, value: number, digits = 2) => {
+    if (!Number.isFinite(value) || value < 0) {
+      hidden.push(label);
+      return;
+    }
+    tiles.push({ label, value: money(value, digits) });
+  };
+  if (product === "cash") {
+    pushSavings("First-year utility savings", math.yearOneUtility, 0);
+    pushSavings("First-year REC savings", math.yearOneRec);
+    pushSavings("Total first-year returns", math.yearOneReturn, 0);
+    if (math.paybackYears != null && math.paybackYears >= 0) {
+      tiles.push({ label: "Payback", value: `${math.paybackYears.toFixed(1)} years` });
+    } else {
+      hidden.push("Payback");
+    }
+  } else {
+    pushSavings("Year 1 monthly savings", math.monthlySavings);
+    tiles.push({ label: "Estimated monthly payment", value: money(math.payment) });
+    pushSavings("25-year savings", math.lifetimeSavings, 0);
+  }
+  const detail =
+    product === "cash"
+      ? "Paid in full. Incentives stay with the homeowner."
+      : product === "ownership"
+        ? `$0 for 6 months, then ${money(math.payment)}/mo · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`
+        : `${money(math.payment)}/mo · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`;
+  return (
+    <div className="flex flex-col rounded-card border border-line p-3">
+      <h3 className="font-display text-lg font-semibold leading-tight">{productTitle(product)}</h3>
+      <p className="mt-2 font-display text-2xl font-semibold text-accent">{money(price)}</p>
+      <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">
+        {product === "propel" ? "Prepaid ESA amount" : "Solution price"}
+      </p>
+      <p className="mt-2 text-xs leading-snug text-muted">{detail}</p>
+      <div className="mt-3 grid gap-2">
+        {tiles.map((tile) => (
+          <Stat key={tile.label} label={tile.label} value={tile.value} />
+        ))}
+      </div>
+      {hidden.length > 0 && (
+        <p className="mt-2 text-xs text-muted">Not shown: {hidden.join(", ")}. A negative result is left off.</p>
+      )}
+    </div>
+  );
+}
 
 function formatYears(years: number): string {
   const rounded = Math.round(years * 10) / 10;
@@ -415,15 +431,5 @@ function Stat({ label, value }: { label: string; value: string }) {
       <p className="font-display text-2xl font-semibold text-accent">{value}</p>
       <p className="text-xs text-panel-muted">{label}</p>
     </div>
-  );
-}
-
-function Row({ label, a, b, strong }: { label: string; a: string; b: string; strong?: boolean }) {
-  return (
-    <tr className="border-b border-line">
-      <td className={`py-2 ${strong ? "font-semibold" : ""}`}>{label}</td>
-      <td className="py-2">{a}</td>
-      <td className="py-2">{b}</td>
-    </tr>
   );
 }
