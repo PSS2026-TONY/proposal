@@ -34,11 +34,14 @@ export type BatteryBrandId = "franklin" | "tesla" | "enphase";
 
 export type BatteryOffer = {
   selected: boolean;
+  count: number;
   capacityKwh: number;
   price: number;
 };
 
 export type BatteryOffers = Record<BatteryBrandId, BatteryOffer>;
+
+export const BATTERY_EACH_PRICE = 13777;
 
 export const BATTERY_BRANDS: readonly {
   id: BatteryBrandId;
@@ -51,11 +54,27 @@ export const BATTERY_BRANDS: readonly {
   { id: "enphase", label: "Enphase", model: "Enphase IQ Battery 10C", defaultKwh: 10 },
 ];
 
+export function batteryCountFor(brand: (typeof BATTERY_BRANDS)[number], offer: BatteryOffer): number {
+  const stored = Math.round(offer.count || 0);
+  if (stored >= 1) return stored;
+  if (brand.defaultKwh <= 0) return 1;
+  return Math.max(1, Math.round((offer.capacityKwh || brand.defaultKwh) / brand.defaultKwh));
+}
+
+export function batterySized(brand: (typeof BATTERY_BRANDS)[number], count: number): Pick<BatteryOffer, "count" | "capacityKwh" | "price"> {
+  const next = Math.max(1, Math.round(count));
+  return {
+    count: next,
+    capacityKwh: Math.round(next * brand.defaultKwh * 10) / 10,
+    price: next * BATTERY_EACH_PRICE,
+  };
+}
+
 export function emptyBatteryOffers(): BatteryOffers {
   return {
-    franklin: { selected: false, capacityKwh: 15, price: 0 },
-    tesla: { selected: false, capacityKwh: 13.5, price: 0 },
-    enphase: { selected: false, capacityKwh: 10, price: 0 },
+    franklin: { selected: false, ...batterySized(BATTERY_BRANDS[0], 1) },
+    tesla: { selected: false, ...batterySized(BATTERY_BRANDS[1], 1) },
+    enphase: { selected: false, ...batterySized(BATTERY_BRANDS[2], 1) },
   };
 }
 
@@ -96,6 +115,8 @@ export type ProposalDraft = {
   evChargerModel: string;
   generatorSmartModule: boolean;
   generatorSmartModulePrice: number;
+  teslaExpansionPack: boolean;
+  teslaExpansionPackPrice: number;
   systemKw: number;
   yearOneKwh: number;
   monthlyBill: number;
@@ -330,6 +351,14 @@ export function priceLines(draft: ProposalDraft): PriceLine[] {
   if (franklin && draft.generatorSmartModule && (draft.generatorSmartModulePrice || 0) > 0) {
     lines.push({ label: "Generator Smart Module", amount: draft.generatorSmartModulePrice });
   }
+  if (
+    proposalIncludesBattery(draft) &&
+    draft.batteryOffers?.tesla?.selected === true &&
+    draft.teslaExpansionPack &&
+    (draft.teslaExpansionPackPrice || 0) > 0
+  ) {
+    lines.push({ label: "Tesla Expansion Pack", amount: draft.teslaExpansionPackPrice });
+  }
   for (const adder of ADDERS) {
     const amount = draft.adders?.[adder.id] || 0;
     if (amount > 0) lines.push({ label: adder.label, amount });
@@ -453,6 +482,8 @@ export function blankDraft(): ProposalDraft {
     evChargerModel: "",
     generatorSmartModule: false,
     generatorSmartModulePrice: 0,
+    teslaExpansionPack: false,
+    teslaExpansionPackPrice: 9000,
     systemKw: 11.5,
     yearOneKwh: 13409,
     monthlyBill: 224.25,

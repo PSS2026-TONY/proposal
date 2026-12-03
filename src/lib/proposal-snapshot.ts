@@ -1,6 +1,7 @@
 import {
   ADDERS,
   BATTERY_BRANDS,
+  BATTERY_EACH_PRICE,
   emptyAdders,
   emptyBatteryOffers,
   type AdderPrices,
@@ -95,6 +96,8 @@ export function parseProposalDraft(input: unknown): ProposalDraft {
     evChargerModel: str(record.evChargerModel, 200),
     generatorSmartModule: record.generatorSmartModule === true,
     generatorSmartModulePrice: finite(record.generatorSmartModulePrice, 0, 100_000_000, 0),
+    teslaExpansionPack: record.teslaExpansionPack === true,
+    teslaExpansionPackPrice: finite(record.teslaExpansionPackPrice, 0, 100_000_000, 9000),
     systemKw: finite(record.systemKw, 0, 100_000, 0),
     yearOneKwh: finite(record.yearOneKwh, 0, 100_000_000, 0),
     monthlyBill: finite(record.monthlyBill, 0, 100_000_000, 0),
@@ -168,6 +171,8 @@ export function snapshotFromDraft(
     evChargerModel: draft.evChargerModel,
     generatorSmartModule: draft.generatorSmartModule,
     generatorSmartModulePrice: draft.generatorSmartModulePrice,
+    teslaExpansionPack: draft.teslaExpansionPack === true,
+    teslaExpansionPackPrice: draft.teslaExpansionPackPrice ?? 9000,
     systemKw: draft.systemKw,
     yearOneKwh: draft.yearOneKwh,
     monthlyBill: draft.monthlyBill,
@@ -340,10 +345,13 @@ function parseBatteryOffers(value: unknown): BatteryOffers {
   for (const brand of BATTERY_BRANDS) {
     const offer = asRecord(record[brand.id]);
     if (!offer) continue;
+    const count = finite(offer.count, 1, 100, 0);
+    const savedCount = count >= 1 ? count : Math.max(1, Math.round(finite(offer.capacityKwh, 0, 10_000, brand.defaultKwh) / brand.defaultKwh));
     offers[brand.id] = {
       selected: offer.selected === true,
-      capacityKwh: finite(offer.capacityKwh, 0, 10_000, brand.defaultKwh),
-      price: finite(offer.price, 0, 100_000_000, 0),
+      count: savedCount,
+      capacityKwh: Math.round(savedCount * brand.defaultKwh * 10) / 10,
+      price: finite(offer.price, 0, 100_000_000, savedCount * BATTERY_EACH_PRICE),
     };
   }
   return offers;

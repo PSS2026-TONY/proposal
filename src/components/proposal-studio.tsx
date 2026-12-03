@@ -9,6 +9,8 @@ import {
   INVERTERS,
   PANELS,
   BATTERY_BRANDS,
+  batteryCountFor,
+  batterySized,
   blankDraft,
   dateInputValue,
   designSrc,
@@ -601,17 +603,45 @@ export function ProposalStudio() {
                       </label>
                       <p className="text-xs text-muted">{brand.model}</p>
                       <Num
-                        label="Capacity (kWh)"
-                        value={offer.capacityKwh}
-                        step="0.1"
-                        onChange={(capacityKwh) => patchBattery(brand.id, { capacityKwh })}
+                        label="Batteries"
+                        value={batteryCountFor(brand, offer)}
+                        step="1"
+                        onChange={(count) => patchBattery(brand.id, batterySized(brand, count))}
                       />
+                      <p className="text-xs text-muted">
+                        {brand.defaultKwh} kWh each · {batterySized(brand, batteryCountFor(brand, offer)).capacityKwh} kWh
+                      </p>
                       <Num
                         label="Price ($)"
                         value={offer.price}
                         step="0.01"
                         onChange={(price) => patchBattery(brand.id, { price })}
                       />
+                      {brand.id === "tesla" && offer.selected && (
+                        <>
+                          <label className="flex items-center gap-2 text-sm font-medium">
+                            <input
+                              type="checkbox"
+                              checked={draft.teslaExpansionPack ?? false}
+                              onChange={(event) =>
+                                patch({
+                                  teslaExpansionPack: event.target.checked,
+                                  teslaExpansionPackPrice: draft.teslaExpansionPackPrice || 9000,
+                                })
+                              }
+                            />
+                            Expansion Pack
+                          </label>
+                          {draft.teslaExpansionPack && (
+                            <Num
+                              label="Expansion Pack ($)"
+                              value={draft.teslaExpansionPackPrice ?? 9000}
+                              step="0.01"
+                              onChange={(teslaExpansionPackPrice) => patch({ teslaExpansionPackPrice })}
+                            />
+                          )}
+                        </>
+                      )}
                       {brand.id === "franklin" && offer.selected && (
                         <>
                           <label className="flex items-center gap-2 text-sm font-medium">
