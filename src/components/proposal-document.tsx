@@ -217,23 +217,34 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
   );
 }
 
+function ringPoint(cx: number, cy: number, r: number, degrees: number) {
+  const rad = ((degrees - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function ringArc(cx: number, cy: number, r: number, start: number, end: number) {
+  const from = ringPoint(cx, cy, r, start);
+  const to = ringPoint(cx, cy, r, end);
+  const large = end - start > 180 ? 1 : 0;
+  return `M ${from.x} ${from.y} A ${r} ${r} 0 ${large} 1 ${to.x} ${to.y}`;
+}
+
 function EnergyRing({ solar }: { solar: number }) {
-  const r = 16;
-  const c = 2 * Math.PI * r;
-  const solarLength = (solar / 100) * c;
+  const pct = Math.max(0, Math.min(100, solar));
+  const r = 26;
+  const width = 12;
+  if (pct <= 0 || pct >= 100) {
+    return (
+      <svg viewBox="0 0 80 80" className="h-20 w-20" aria-hidden="true">
+        <circle cx="40" cy="40" r={r} fill="none" stroke={pct >= 100 ? "var(--color-accent)" : "var(--color-line)"} strokeWidth={width} />
+      </svg>
+    );
+  }
+  const solarEnd = pct * 3.6;
   return (
-    <svg viewBox="0 0 44 44" className="h-24 w-24" aria-hidden="true">
-      <circle cx="22" cy="22" r={r} fill="none" stroke="var(--color-line)" strokeWidth="8" />
-      <circle
-        cx="22"
-        cy="22"
-        r={r}
-        fill="none"
-        stroke="var(--color-accent)"
-        strokeWidth="8"
-        strokeDasharray={`${solarLength} ${c - solarLength}`}
-        transform="rotate(-90 22 22)"
-      />
+    <svg viewBox="0 0 80 80" className="h-20 w-20" aria-hidden="true">
+      <path d={ringArc(40, 40, r, solarEnd, 360)} fill="none" stroke="var(--color-line)" strokeWidth={width} />
+      <path d={ringArc(40, 40, r, 0, solarEnd)} fill="none" stroke="var(--color-accent)" strokeWidth={width} />
     </svg>
   );
 }
