@@ -6,11 +6,13 @@ export function ProposalSendDialog({
   result,
   initialName,
   initialEmail,
+  preparedBy,
   onClose,
 }: {
   result: PublishResult;
   initialName: string;
   initialEmail: string;
+  preparedBy: string;
   onClose: () => void;
 }) {
   const titleId = useId();
@@ -81,7 +83,7 @@ export function ProposalSendDialog({
     setSending(true);
     try {
       const response = await sendProposalEmail({
-        data: { id: result.id, customerName, customerEmail, preparerNote },
+        data: { id: result.id, customerName, customerEmail, preparerNote, preparedBy },
       });
       setNotice(response.sent ? "Email sent." : response.notice || NOTHING_SENT_NOTICE);
     } catch (error) {

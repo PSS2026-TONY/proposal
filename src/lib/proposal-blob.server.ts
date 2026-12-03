@@ -58,6 +58,12 @@ export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredPro
   } catch (error) {
     throw blobWriteError(error);
   }
+  const { logProposalSend } = await import("@/lib/proposal-sheet.server");
+  await logProposalSend({
+    customerName: stored.proposal.clientName,
+    id: stored.id,
+    preparedBy: stored.proposal.preparedBy,
+  });
   return stored;
 }
 

@@ -223,6 +223,7 @@ export type SendProposalEmailInput = {
   customerName: string;
   customerEmail: string;
   preparerNote: string;
+  preparedBy: string;
 };
 
 export function parseSendProposalEmail(input: unknown): SendProposalEmailInput {
@@ -239,6 +240,7 @@ export function parseSendProposalEmail(input: unknown): SendProposalEmailInput {
     customerName: str(record.customerName, 160),
     customerEmail,
     preparerNote: oneLineNote(typeof record.preparerNote === "string" ? record.preparerNote : ""),
+    preparedBy: str(record.preparedBy, 160),
   };
 }
 
