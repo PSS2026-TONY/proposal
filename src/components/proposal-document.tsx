@@ -292,13 +292,9 @@ function FinanceBoard({ draft }: { draft: ProposalDraft }) {
 function FinanceColumn({ draft, product }: { draft: ProposalDraft; product: Product }) {
   const math = computeFor(draft, product);
   const price = optionContractPrice(draft, product);
-  const hidden: string[] = [];
   const tiles: { label: string; value: string }[] = [];
   const pushSavings = (label: string, value: number, digits = 2) => {
-    if (!Number.isFinite(value) || value < 0) {
-      hidden.push(label);
-      return;
-    }
+    if (!Number.isFinite(value) || value < 0) return;
     tiles.push({ label, value: money(value, digits) });
   };
   if (product === "cash") {
@@ -307,8 +303,6 @@ function FinanceColumn({ draft, product }: { draft: ProposalDraft; product: Prod
     pushSavings("Total first-year returns", math.yearOneReturn, 0);
     if (math.paybackYears != null && math.paybackYears >= 0) {
       tiles.push({ label: "Payback", value: `${math.paybackYears.toFixed(1)} years` });
-    } else {
-      hidden.push("Payback");
     }
   } else {
     pushSavings("Year 1 monthly savings", math.monthlySavings);
@@ -334,9 +328,6 @@ function FinanceColumn({ draft, product }: { draft: ProposalDraft; product: Prod
           <Stat key={tile.label} label={tile.label} value={tile.value} />
         ))}
       </div>
-      {hidden.length > 0 && (
-        <p className="mt-2 text-xs text-muted">Not shown: {hidden.join(", ")}. A negative result is left off.</p>
-      )}
     </div>
   );
 }
