@@ -116,20 +116,13 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       <section className="proposal-sheet system-sheet rounded-card border border-line bg-card p-4 shadow-sm">
         <p className="text-xs font-semibold tracking-widest text-accent uppercase">Your solar power system</p>
         <h2 className="font-display mt-1 text-2xl font-semibold">Your custom solar system</h2>
-        <div className="mt-2 flex flex-wrap items-center gap-3">
+        {isEnphaseInverter(draft.inverterModel) ? (
           <img
-            src="/products/solar-array.jpg"
-            alt="Solar modules installed on a roof"
-            className="h-16 w-28 rounded-md object-cover"
+            src="/products/enphase-combiner.jpg"
+            alt="Enphase IQ Combiner 6C"
+            className="mt-2 h-16 w-auto rounded-md bg-white object-contain"
           />
-          {isEnphaseInverter(draft.inverterModel) ? (
-            <img
-              src="/products/enphase-combiner.jpg"
-              alt="Enphase IQ Combiner 6C"
-              className="h-16 w-auto rounded-md bg-white object-contain"
-            />
-          ) : null}
-        </div>
+        ) : null}
         <div className="system-main mt-2">
           <div className="rounded-card border border-line p-3">
             <h3 className="font-display text-base font-semibold">System components</h3>
@@ -185,6 +178,8 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       </section>
       ) : null}
 
+      {solarOn ? <WarrantyPage /> : null}
+
       {!solarOn && draft.imageDataUrl ? (
         <figure className="proposal-sheet overflow-hidden rounded-card border border-accent bg-paper">
           <img
@@ -205,6 +200,45 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
 
       <ClosingPage />
     </article>
+  );
+}
+
+function WarrantyPage() {
+  return (
+    <section className="proposal-sheet warranty-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold tracking-widest text-accent uppercase">Built to last</p>
+          <h2 className="font-display mt-1 text-3xl font-semibold">Lifetime warranties</h2>
+          <p className="mt-1 max-w-xl text-sm text-muted">
+            Every Public Service Solar installation includes our Platinum Promise Lifetime Workmanship Warranty,
+            plus the manufacturer warranties on the equipment.
+          </p>
+        </div>
+        <img src="/products/enphase-platinum.png" alt="Enphase Platinum Installer" className="h-24 w-auto shrink-0" />
+      </div>
+      <figure className="mt-3 overflow-hidden rounded-card">
+        <img
+          src="/products/solar-array.jpg"
+          alt="Solar array with wire guards along the roof edge"
+          className="warranty-photo h-72 w-full object-cover object-center"
+        />
+      </figure>
+      <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+        <li className="rounded-lg border border-line px-3 py-2">
+          <p className="font-semibold">Lifetime workmanship</p>
+          <p className="text-muted">Platinum Promise covers our installation for the life of the system.</p>
+        </li>
+        <li className="rounded-lg border border-line px-3 py-2">
+          <p className="font-semibold">Enphase Platinum</p>
+          <p className="text-muted">Installed by an Enphase Platinum Installer.</p>
+        </li>
+        <li className="rounded-lg border border-line px-3 py-2">
+          <p className="font-semibold">Wire guards</p>
+          <p className="text-muted">Guards along the array keep the wiring covered and protected.</p>
+        </li>
+      </ul>
+    </section>
   );
 }
 

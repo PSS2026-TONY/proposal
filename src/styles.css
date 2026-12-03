@@ -148,6 +148,16 @@
     padding: 0.22in 0.28in 0.16in !important;
   }
 
+  .warranty-sheet {
+    min-height: 7.55in !important;
+    padding: 0.2in 0.28in 0.16in !important;
+  }
+
+  .warranty-photo {
+    height: 4.2in !important;
+    object-fit: cover;
+  }
+
   .number-tiles {
     flex-wrap: nowrap;
     gap: 0.18in;
