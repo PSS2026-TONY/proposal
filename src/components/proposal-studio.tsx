@@ -310,6 +310,22 @@ export function ProposalStudio() {
                   : "Filled from the utility lookup. Change it if the bill rate is different."
               }
             />
+            <Num
+              label="Current annual usage (kWh)"
+              value={draft.annualUsageKwh ?? 0}
+              onChange={(annualUsageKwh) =>
+                setDraft((current) => {
+                  const monthly = monthlyBillFromUsage(annualUsageKwh, current.utilityRate);
+                  return { ...current, annualUsageKwh, monthlyBill: monthly ?? current.monthlyBill };
+                })
+              }
+              hint="The customer's usage for the last year, from the utility bill."
+            />
+            <p className="text-xs font-normal text-muted">
+              {draft.utilityRate != null
+                ? `Monthly bill ${money(monthlyBillFromUsage(draft.annualUsageKwh ?? 0, draft.utilityRate) ?? draft.monthlyBill)} = ${(draft.annualUsageKwh ?? 0).toLocaleString()} kWh × ${utilityRateLabel(draft.utilityRate)} ÷ 12`
+                : "Enter the rate and the annual usage. Monthly bill = annual kWh × rate ÷ 12."}
+            </p>
             <label className="block text-sm font-medium">
               Date
               <input
@@ -560,21 +576,6 @@ export function ProposalStudio() {
                 />
               ))}
             </div>
-            <Num
-              label="Annual usage (kWh)"
-              value={draft.annualUsageKwh ?? 0}
-              onChange={(annualUsageKwh) =>
-                setDraft((current) => {
-                  const monthly = monthlyBillFromUsage(annualUsageKwh, current.utilityRate);
-                  return { ...current, annualUsageKwh, monthlyBill: monthly ?? current.monthlyBill };
-                })
-              }
-            />
-            <p className="text-xs font-normal text-muted">
-              {draft.utilityRate != null
-                ? `Monthly bill ${money(monthlyBillFromUsage(draft.annualUsageKwh ?? 0, draft.utilityRate) ?? draft.monthlyBill)} = ${(draft.annualUsageKwh ?? 0).toLocaleString()} kWh × ${utilityRateLabel(draft.utilityRate)} ÷ 12`
-                : "Choose a utility with a rate. Monthly bill = annual kWh × rate ÷ 12."}
-            </p>
             <Num label="Remaining bill with solar ($)" value={draft.remainingBill} onChange={(remainingBill) => patch({ remainingBill })} step="0.01" />
             <label className="block text-sm font-medium">
               State
