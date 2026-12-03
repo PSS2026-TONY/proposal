@@ -18,6 +18,7 @@ import {
   formatProposalDate,
   money,
   monthlyPayment,
+  isEnphaseInverter,
   optionContractPrice,
   preparerEmail,
   productTitle,
@@ -115,6 +116,20 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       <section className="proposal-sheet system-sheet rounded-card border border-line bg-card p-4 shadow-sm">
         <p className="text-xs font-semibold tracking-widest text-accent uppercase">Your solar power system</p>
         <h2 className="font-display mt-1 text-2xl font-semibold">Your custom solar system</h2>
+        <div className="mt-2 flex flex-wrap items-center gap-3">
+          <img
+            src="/products/solar-array.jpg"
+            alt="Solar modules installed on a roof"
+            className="h-16 w-28 rounded-md object-cover"
+          />
+          {isEnphaseInverter(draft.inverterModel) ? (
+            <img
+              src="/products/enphase-combiner.jpg"
+              alt="Enphase IQ Combiner 6C"
+              className="h-16 w-auto rounded-md bg-white object-contain"
+            />
+          ) : null}
+        </div>
         <div className="system-main mt-2">
           <div className="rounded-card border border-line p-3">
             <h3 className="font-display text-base font-semibold">System components</h3>
@@ -255,6 +270,12 @@ function RoofStat({ label, value }: { label: string; value: string }) {
   );
 }
 
+const BATTERY_PRODUCT_IMAGE = {
+  franklin: { src: "/products/franklin.jpg", alt: "FranklinWH battery" },
+  tesla: { src: "/products/tesla.jpg", alt: "Tesla Powerwall" },
+  enphase: { src: "/products/enphase-battery.jpg", alt: "Enphase IQ Battery 10C" },
+} as const;
+
 function BatteryPages({ draft }: { draft: ProposalDraft }) {
   const chosen = selectedBatteryOffers(draft);
   if (chosen.length === 0) {
@@ -279,13 +300,22 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
         const payment = monthlyPayment(price, BATTERY_APR, CREDIT_HUMAN_YEARS);
         return (
           <section key={brand.id} className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
-            <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
-            <h2 className="font-display mt-1 text-3xl font-semibold">{brand.label}</h2>
-            <p className="mt-1 text-sm text-muted">
-              {count} × {brand.model} · {brand.defaultKwh} kWh each · {capacityKwh} kWh
-            </p>
-            {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
-            {expansion > 0 ? <p className="mt-1 text-sm text-muted">Expansion Pack {money(expansion)}</p> : null}
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
+                <h2 className="font-display mt-1 text-3xl font-semibold">{brand.label}</h2>
+                <p className="mt-1 text-sm text-muted">
+                  {count} × {brand.model} · {brand.defaultKwh} kWh each · {capacityKwh} kWh
+                </p>
+                {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
+                {expansion > 0 ? <p className="mt-1 text-sm text-muted">Expansion Pack {money(expansion)}</p> : null}
+              </div>
+              <img
+                src={BATTERY_PRODUCT_IMAGE[brand.id].src}
+                alt={BATTERY_PRODUCT_IMAGE[brand.id].alt}
+                className="h-32 w-28 shrink-0 rounded-md bg-white object-contain"
+              />
+            </div>
             <p className="mt-4 font-display text-4xl font-semibold text-accent">{money(price)}</p>
             <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">Credit Human amount</p>
             <p className="mt-2 text-sm text-muted">
@@ -335,6 +365,11 @@ function ClosingPage() {
       </div>
 
       <h3 className="font-display mt-10 text-3xl font-semibold text-white">About Us</h3>
+      <img
+        src="/products/enphase-platinum.png"
+        alt="Enphase Platinum Installer"
+        className="mt-4 h-24 w-auto"
+      />
       <p className="mt-3 max-w-3xl text-sm leading-relaxed text-panel-muted">
         Since 2018, Public Service Solar has been a trusted leader in premium solar, battery storage, EV
         charging, and roofing installations. As a Solar Power World Top Solar Contractor, Enphase Platinum
