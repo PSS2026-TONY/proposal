@@ -13,13 +13,13 @@ import {
   compute,
   designSrc,
   formatProposalDate,
-  isFranklinBattery,
   money,
   monthlyPayment,
   preparerEmail,
   priceLines,
   productTitle,
   srecCaption,
+  systemComponentRows,
   utilityRateLabel,
   type ProposalDraft,
 } from "@/lib/proposal-model";
@@ -88,23 +88,9 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
           <div className="rounded-card border border-line p-3">
             <h3 className="font-display text-base font-semibold">System components</h3>
             <dl className="mt-1">
-              {draft.moduleCount > 0 && (
-                <SpecRow label="Solar modules" qty={`(${draft.moduleCount})`} detail={draft.moduleModel} />
-              )}
-              {draft.inverterCount > 0 && (
-                <SpecRow label="Inverters" qty={`(${draft.inverterCount})`} detail={equipmentDetail(draft.inverterModel)} />
-              )}
-              {(draft.batteryCount ?? 0) > 0 && (
-                <SpecRow label="Batteries" qty={`(${draft.batteryCount})`} detail={draft.batteryModel} />
-              )}
-              {isFranklinBattery(draft.batteryModel ?? "") && draft.generatorSmartModule && (draft.batteryCount ?? 0) > 0 && (
-                <SpecRow label="Generator module" qty="(1)" detail="Generator Smart Module" />
-              )}
-              {(draft.evChargerCount ?? 0) > 0 && (
-                <SpecRow label="EV chargers" qty={`(${draft.evChargerCount})`} detail={draft.evChargerModel} />
-              )}
-              <SpecRow label="System size" qty="" detail={`${draft.systemKw.toFixed(3)} DC kW`} />
-              <SpecRow label="Year one production" qty="" detail={`${draft.yearOneKwh.toLocaleString()} kWh`} />
+              {systemComponentRows(draft).map((row) => (
+                <SpecRow key={row.label} label={row.label} qty={row.qty} detail={row.detail} />
+              ))}
             </dl>
           </div>
           <figure className="system-figure overflow-hidden rounded-card border border-accent bg-paper">
@@ -261,14 +247,6 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       <ClosingPage />
     </article>
   );
-}
-
-function equipmentDetail(value: string): string {
-  return value
-    .replace(/\s*@\s*240\s*v(?:ac)?/gi, "")
-    .replace(/\s*\[\s*240\s*v\s*\]/gi, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
 }
 
 function SpecRow({ label, qty, detail }: { label: string; qty: string; detail: string }) {
