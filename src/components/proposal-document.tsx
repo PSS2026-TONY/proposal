@@ -577,7 +577,7 @@ function PaymentChart({
             <div className="relative min-w-0 flex-1 border-b border-l border-ink/30">
               <div className="absolute inset-0 flex items-end">
                 <div className={`h-1.5 ${stub} bg-[#c8cdc4]`} />
-                <div className="flex-1 bg-[#6f9a3c]" style={{ height: `${barHeight}%` }} />
+                <div className="flex-1 bg-[#F0B31E]" style={{ height: `${barHeight}%` }} />
               </div>
             </div>
           </div>
@@ -597,7 +597,7 @@ function PaymentChart({
           <div>
             <p className="font-semibold">{payLabel}</p>
             <p className="mt-2 flex items-start gap-2">
-              <span className="mt-1 inline-block size-4 shrink-0 bg-[#6f9a3c]" />
+              <span className="mt-1 inline-block size-4 shrink-0 bg-[#F0B31E]" />
               <span>
                 <span className="text-2xl font-semibold">{money(payment, 0)}</span>
                 /month
