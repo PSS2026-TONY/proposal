@@ -4,6 +4,7 @@ import { ProposalDocument } from "@/components/proposal-document";
 import {
   ADDERS,
   BATTERIES,
+  EV_CHARGERS,
   INVERTERS,
   PANELS,
   blankDraft,
@@ -37,6 +38,7 @@ const RATES = [8.99, 9.99, 10.99];
 
 export function ProposalStudio() {
   const [draft, setDraft] = useState<ProposalDraft>(() => syncEquipment(blankDraft()));
+  const [page, setPage] = useState<"intake" | "proposal">("intake");
   const [saved, setSaved] = useState<SavedProposal[]>([]);
   const [status, setStatus] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -68,14 +70,27 @@ export function ProposalStudio() {
     }
   }
 
+  function openSaved(item: SavedProposal) {
+    setDraft(
+      syncEquipment({
+        ...item,
+        evChargerCount: item.evChargerCount ?? 0,
+        evChargerModel: item.evChargerModel ?? "",
+      }),
+    );
+    setPage("proposal");
+  }
+
   function applyUtility(current: ProposalDraft, choice: UtilityChoice, options: UtilityChoice[]) {
     const annualUsageKwh = current.annualUsageKwh ?? 0;
-    const monthly = monthlyBillFromUsage(annualUsageKwh, current.utilityRate);
+    const utilityRate = choice.ratePerKwh;
+    const monthly = monthlyBillFromUsage(annualUsageKwh, utilityRate);
     return {
       ...current,
-      utilityOptions: options.map((item) => ({ id: item.id, name: item.name, ratePerKwh: null })),
+      utilityOptions: options,
       utilityId: choice.id,
       utilityName: choice.name,
+      utilityRate,
       monthlyBill: monthly ?? current.monthlyBill,
     };
   }
@@ -93,7 +108,9 @@ export function ProposalStudio() {
         return { ...next, monthlyRec: monthlySrec(result.state, next.yearOneKwh) };
       });
       const count = `${options.length} ${options.length === 1 ? "utility" : "utilities"}`;
-      setStatus(`${count}. ${selected.name}. ${result.state}. Enter the rate in cents per kWh.`);
+      const rate =
+        selected.ratePerKwh == null ? "No rate came back." : `Rate ${utilityRateLabel(selected.ratePerKwh)}.`;
+      setStatus(`${count}. ${selected.name}. ${result.state}. ${rate}`);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Utility lookup failed.");
     } finally {
@@ -126,37 +143,70 @@ export function ProposalStudio() {
               <p className="font-display text-lg font-semibold tracking-wide">
                 PUBLIC SERVICE <span className="text-accent">SOLAR</span>
               </p>
-              <p className="text-sm text-panel-muted">Proposal studio · one Aurora design per job</p>
+              <p className="text-sm text-panel-muted">
+                {page === "intake" ? "Intake · one job, one proposal" : "Proposal · same job, nothing re-entered"}
+              </p>
             </div>
           </div>
           <div className="flex flex-wrap gap-2">
-            <button
-              type="button"
-              onClick={() => {
-                setDraft(syncEquipment(blankDraft()));
-                setStatus("New proposal. Drop a fresh Aurora export.");
-              }}
-              className="rounded-lg border border-white/15 px-3 py-2 text-sm"
-            >
-              New
-            </button>
+            {page === "proposal" ? (
+              <button
+                type="button"
+                onClick={() => setPage("intake")}
+                className="rounded-lg border border-white/15 px-3 py-2 text-sm"
+              >
+                Back
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => {
+                  setDraft(syncEquipment(blankDraft()));
+                  setPage("intake");
+                  setStatus("New proposal. Drop a fresh Aurora export.");
+                }}
+                className="rounded-lg border border-white/15 px-3 py-2 text-sm"
+              >
+                New
+              </button>
+            )}
             <button
               type="button"
               onClick={() => void onSave()}
-              className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink"
+              className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm"
             >
               <Save className="size-4" />
               Save
             </button>
+            {page === "proposal" ? (
+              <button
+                type="button"
+                onClick={() => window.print()}
+                className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink"
+              >
+                <Printer className="size-4" />
+                Print
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => setPage("proposal")}
+                className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink"
+              >
+                Generate
+              </button>
+            )}
           </div>
         </div>
       </header>
 
-      <div className="proposal-layout mx-auto grid max-w-[90rem] gap-6 px-4 py-6 lg:grid-cols-[22rem_minmax(0,1fr)]">
-        <div className="min-w-0 lg:col-start-2 lg:row-start-1">
+      {page === "proposal" ? (
+        <div className="mx-auto max-w-[90rem] px-4 py-6">
           <ProposalDocument draft={draft} />
         </div>
-        <aside className="no-print min-w-0 space-y-5 lg:col-start-1 lg:row-start-1">
+      ) : (
+      <div className="proposal-layout mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-2">
+        <aside className="no-print min-w-0 space-y-5 lg:col-span-2 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0">
           <section className="rounded-card border border-line bg-card p-4">
             <h2 className="font-display text-lg font-semibold">Aurora design</h2>
             <p className="mt-1 text-sm text-muted">
@@ -251,7 +301,11 @@ export function ProposalStudio() {
                   return { ...current, utilityRate, monthlyBill: monthly ?? current.monthlyBill };
                 })
               }
-              hint="Type the current rate. The lookup does not fill this in."
+              hint={
+                draft.utilityRate == null
+                  ? "Look up the zip to fill this from the utility API."
+                  : "Filled from the utility lookup. Change it if the bill rate is different."
+              }
             />
             <label className="block text-sm font-medium">
               Date
@@ -384,6 +438,26 @@ export function ProposalStudio() {
                   />
                 )}
               </>
+            )}
+            <Choice
+              label="EV charger"
+              value={draft.evChargerModel ?? ""}
+              groups={equipmentGroups(EV_CHARGERS)}
+              allowEmpty
+              emptyLabel="None"
+              onChange={(evChargerModel) =>
+                patch({
+                  evChargerModel,
+                  evChargerCount: evChargerModel ? Math.max(1, draft.evChargerCount || 1) : 0,
+                })
+              }
+            />
+            {(draft.evChargerModel ?? "") !== "" && (
+              <Num
+                label="EV charger count"
+                value={draft.evChargerCount || 1}
+                onChange={(evChargerCount) => patch({ evChargerCount })}
+              />
             )}
           </section>
 
@@ -573,7 +647,7 @@ export function ProposalStudio() {
               {saved.length === 0 && <li className="text-sm text-muted">Nothing saved yet. Each save keeps its own image.</li>}
               {saved.map((item) => (
                 <li key={item.id} className="flex items-center gap-2 rounded-lg border border-line p-2">
-                  <button type="button" onClick={() => setDraft(syncEquipment(item))} className="flex min-w-0 flex-1 items-center gap-2 text-left">
+                  <button type="button" onClick={() => openSaved(item)} className="flex min-w-0 flex-1 items-center gap-2 text-left">
                     <img src={designSrc(item)} alt="" className="size-12 rounded-md object-cover" />
                     <span className="min-w-0">
                       <span className="block truncate font-medium">{item.clientName || "Untitled"}</span>
@@ -587,8 +661,18 @@ export function ProposalStudio() {
               ))}
             </ul>
           </section>
+          <div className="lg:col-span-2">
+            <button
+              type="button"
+              onClick={() => setPage("proposal")}
+              className="w-full rounded-lg bg-accent px-4 py-3 text-sm font-semibold text-accent-ink"
+            >
+              Generate proposal
+            </button>
+          </div>
         </aside>
       </div>
+      )}
     </div>
   );
 }

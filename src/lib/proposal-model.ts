@@ -55,6 +55,8 @@ export type ProposalDraft = {
   batteryCount: number;
   batteryModel: string;
   batteryPrice: number;
+  evChargerCount: number;
+  evChargerModel: string;
   generatorSmartModule: boolean;
   generatorSmartModulePrice: number;
   systemKw: number;
@@ -110,6 +112,14 @@ export const BATTERIES: Equipment[] = [
   { manufacturer: "Enphase Energy", model: "IQBATTERY-10C-1P-NA" },
   { manufacturer: "FranklinWH Energy Storage, Inc.", model: "APR-10K15V2-US (aPower 2)" },
   { manufacturer: "Tesla", model: "Powerwall 3 DC Battery" },
+];
+
+export const EV_CHARGERS: Equipment[] = [
+  { manufacturer: "ChargePoint", model: "Home Flex" },
+  { manufacturer: "Emporia", model: "Classic Level 2" },
+  { manufacturer: "Enphase Energy", model: "IQ EV Charger 2" },
+  { manufacturer: "Tesla", model: "Wall Connector" },
+  { manufacturer: "Wallbox", model: "Pulsar Plus" },
 ];
 
 export function equipmentLabel(item: Equipment): string {
@@ -294,6 +304,8 @@ export function blankDraft(): ProposalDraft {
     batteryCount: 0,
     batteryModel: "",
     batteryPrice: 0,
+    evChargerCount: 0,
+    evChargerModel: "",
     generatorSmartModule: false,
     generatorSmartModulePrice: 0,
     systemKw: 11.5,

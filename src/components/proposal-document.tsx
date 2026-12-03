@@ -98,6 +98,11 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
               {isFranklinBattery(draft.batteryModel ?? "") && draft.generatorSmartModule && (
                 <SpecRow label="Generator module" qty="(1)" detail="Generator Smart Module" />
               )}
+              <SpecRow
+                label="EV chargers"
+                qty={`(${draft.evChargerModel ? draft.evChargerCount || 1 : 0})`}
+                detail={draft.evChargerModel || "None"}
+              />
               <SpecRow label="System size" qty="" detail={`${draft.systemKw.toFixed(3)} DC kW`} />
               <SpecRow label="Year one production" qty="" detail={`${draft.yearOneKwh.toLocaleString()} kWh`} />
             </dl>
