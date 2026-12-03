@@ -76,5 +76,12 @@ export async function deliverProposalEmail(
       throw new Error("Email could not be sent.");
     }
     throw new Error(message.slice(0, 200) || "Email could not be sent.");
+  } finally {
+    const { logProposalSend } = await import("@/lib/proposal-sheet.server");
+    await logProposalSend({
+      customerName: input.customerName,
+      id: input.id,
+      preparedBy: input.preparedBy,
+    });
   }
 }

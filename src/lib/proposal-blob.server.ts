@@ -1,23 +1,31 @@
 import { get, put, BlobNotFoundError } from "@vercel/blob";
 import {
-  isSafeProposalStem,
-  legacyProposalJsonPath,
-  legacyProposalRoofPath,
-  proposalIndexPath,
-  proposalJsonPath,
-  proposalRoofPath,
-  proposalStem,
-} from "@/lib/proposal-blob-path";
+  blobAccessFromEnv,
+  blobRequestOptions,
+  isBlobAccessMismatch,
+  oppositeBlobAccess,
+  readEnvValue,
+  withBlobAccess,
+  type BlobAccessMode,
+} from "@/lib/proposal-blob-access";
+import {
+  legacyProposalLocations,
+  parseProposalPointer,
+  proposalLocations,
+  proposalPointerPath,
+  type ProposalLocations,
+} from "@/lib/proposal-blob-paths";
 import {
   newProposalId,
   parseStoredProposal,
   snapshotFromDraft,
   toProposalDraft,
+  type RoofPayload,
   type StoredProposal,
 } from "@/lib/proposal-snapshot";
 import type { ProposalDraft } from "@/lib/proposal-model";
 
-export type BlobAccess = "public" | "private";
+export type { BlobAccessMode as BlobAccess };
 
 export type PublicProposalResult =
   { status: "missing" } | { status: "unavailable" } | { status: "ok"; draft: ProposalDraft };
@@ -26,56 +34,45 @@ const NOT_CONNECTED =
   "Vercel Blob is not connected to this project. Connect a Blob store, then try Send again.";
 
 export function blobConfigured(env: Record<string, string | undefined> = process.env): boolean {
-  return Boolean(env.BLOB_READ_WRITE_TOKEN?.trim() || env.BLOB_STORE_ID?.trim());
+  return Boolean(readEnvValue(env, "BLOB_READ_WRITE_TOKEN") || readEnvValue(env, "BLOB_STORE_ID"));
 }
 
-export function blobAccess(env: Record<string, string | undefined> = process.env): BlobAccess {
-  const value = env.PROPOSAL_BLOB_ACCESS?.trim().toLowerCase();
-  if (!value || value === "private") return "private";
-  if (value === "public") return "public";
-  throw new Error("PROPOSAL_BLOB_ACCESS must be public or private.");
+export function blobAccess(env: Record<string, string | undefined> = process.env): BlobAccessMode {
+  return blobAccessFromEnv(env);
+}
+
+export function proposalJsonPath(id: string): string {
+  return legacyProposalLocations(id).jsonPath;
+}
+
+export function proposalRoofPath(id: string): string {
+  return legacyProposalLocations(id).roofPath;
 }
 
 export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredProposal> {
-  if (!blobConfigured()) throw new Error(NOT_CONNECTED);
+  if (!blobConfigured(process.env)) throw new Error(NOT_CONNECTED);
   const id = newProposalId();
-  const stem = proposalStem(draft.clientName, id);
   const { stored, roof } = snapshotFromDraft(draft, id);
-  const access = blobAccess();
   try {
-    if (roof) {
-      await put(proposalRoofPath(stem), Buffer.from(roof.bytes), {
-        access,
-        contentType: roof.contentType,
-        addRandomSuffix: false,
-        allowOverwrite: false,
-      });
-    }
-    await put(proposalJsonPath(stem), JSON.stringify(stored), {
-      access,
-      contentType: "application/json",
-      addRandomSuffix: false,
-      allowOverwrite: false,
-    });
-    await put(proposalIndexPath(id), stem, {
-      access,
-      contentType: "text/plain",
-      addRandomSuffix: false,
-      allowOverwrite: false,
-    });
+    await withBlobAccess(process.env, (access) => writeProposal(stored, roof, access));
   } catch (error) {
     throw blobWriteError(error);
   }
+  const { logProposalSend } = await import("@/lib/proposal-sheet.server");
+  await logProposalSend({
+    customerName: stored.proposal.clientName,
+    id: stored.id,
+    preparedBy: stored.proposal.preparedBy,
+  });
   return stored;
 }
 
 export async function readStoredProposal(id: string): Promise<PublicProposalResult> {
-  if (!blobConfigured()) return { status: "unavailable" };
+  if (!blobConfigured(process.env)) return { status: "unavailable" };
   try {
-    const stem = await readStem(id);
-    const path = stem ? proposalJsonPath(stem) : legacyProposalJsonPath(id);
-    const result = await get(path, { access: blobAccess(), useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return { status: "missing" };
+    const locations = await resolveLocations(id);
+    const result = await readBlob(locations.jsonPath);
+    if (!result) return { status: "missing" };
     const text = await new Response(result.stream).text();
     const stored = parseStoredProposal(text);
     if (!stored || stored.id !== id) return { status: "missing" };
@@ -90,12 +87,11 @@ export async function readStoredProposal(id: string): Promise<PublicProposalResu
 export async function readRoofBytes(
   id: string,
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
-  if (!blobConfigured()) return null;
+  if (!blobConfigured(process.env)) return null;
   try {
-    const stem = await readStem(id);
-    const path = stem ? proposalRoofPath(stem) : legacyProposalRoofPath(id);
-    const result = await get(path, { access: blobAccess(), useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    const locations = await resolveLocations(id);
+    const result = await readBlob(locations.roofPath);
+    if (!result) return null;
     const bytes = new Uint8Array(await new Response(result.stream).arrayBuffer());
     const contentType = result.blob.contentType || "application/octet-stream";
     if (!contentType.startsWith("image/")) return null;
@@ -107,32 +103,85 @@ export async function readRoofBytes(
   }
 }
 
-async function readStem(id: string): Promise<string | null> {
-  try {
-    const result = await get(proposalIndexPath(id), { access: blobAccess(), useCache: false });
-    if (!result || result.statusCode !== 200 || !result.stream) return null;
-    const stem = (await new Response(result.stream).text()).trim();
-    return isSafeProposalStem(stem, id) ? stem : null;
-  } catch (error) {
-    if (error instanceof BlobNotFoundError) return null;
-    throw error;
+async function writeProposal(
+  stored: StoredProposal,
+  roof: RoofPayload | null,
+  access: BlobAccessMode,
+): Promise<void> {
+  const locations = proposalLocations(stored.proposal.clientName, stored.id);
+  const options = blobRequestOptions(access, process.env);
+  if (roof) {
+    await put(locations.roofPath, Buffer.from(roof.bytes), {
+      ...options,
+      contentType: roof.contentType,
+      addRandomSuffix: false,
+      allowOverwrite: false,
+    });
   }
+  await put(locations.jsonPath, JSON.stringify({ ...stored, access }), {
+    ...options,
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: false,
+  });
+  await put(proposalPointerPath(stored.id), JSON.stringify(locations), {
+    ...options,
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: false,
+  });
+}
+
+async function resolveLocations(id: string): Promise<ProposalLocations> {
+  const pointer = await readBlob(proposalPointerPath(id));
+  if (pointer?.stream) {
+    const text = await new Response(pointer.stream).text();
+    const parsed = parseProposalPointer(text, id);
+    if (parsed) return parsed;
+  }
+  return legacyProposalLocations(id);
+}
+
+async function readBlob(pathname: string) {
+  const first = blobAccessFromEnv(process.env);
+  const modes = [first, oppositeBlobAccess(first)] as const;
+  let misses = 0;
+  let lastMismatch: unknown;
+  for (const access of modes) {
+    try {
+      const result = await get(pathname, {
+        ...blobRequestOptions(access, process.env),
+        useCache: false,
+      });
+      if (result && result.statusCode === 200 && result.stream) return result;
+      misses += 1;
+    } catch (error) {
+      if (error instanceof BlobNotFoundError) {
+        misses += 1;
+        continue;
+      }
+      if (!isBlobAccessMismatch(error)) throw error;
+      lastMismatch = error;
+    }
+  }
+  if (misses > 0 || !lastMismatch) return null;
+  throw lastMismatch;
 }
 
 function blobWriteError(error: unknown): Error {
   const name = error instanceof Error ? error.name : "";
   const message = error instanceof Error ? error.message : "";
   console.error("[proposal] blob write failed", name || "Error");
+  if (isBlobAccessMismatch(error)) {
+    return new Error("Blob rejected both public and private access for this store.");
+  }
   if (
     name === "BlobStoreNotFoundError" ||
-    /no token|blob store|not configured|missing token/i.test(message)
+    /no token|no blob credentials|no read-write token|blob store|not configured|missing token/i.test(
+      message,
+    )
   ) {
     return new Error(NOT_CONNECTED);
-  }
-  if (/private|public/i.test(message) && /access/i.test(message)) {
-    return new Error(
-      "The Blob store access mode does not match PROPOSAL_BLOB_ACCESS. Set it to public or private to match the store.",
-    );
   }
   return new Error("Could not save the proposal to Blob storage.");
 }

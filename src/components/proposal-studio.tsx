@@ -54,6 +54,7 @@ export function ProposalStudio() {
     result: PublishResult;
     customerName: string;
     customerEmail: string;
+    preparedBy: string;
   } | null>(null);
 
   useEffect(() => {
@@ -160,6 +161,7 @@ export function ProposalStudio() {
         result,
         customerName: draft.clientName,
         customerEmail: draft.clientEmail,
+        preparedBy: draft.preparedBy,
       });
       setStatus("Proposal link is ready.");
     } catch (error) {
@@ -742,6 +744,7 @@ export function ProposalStudio() {
           result={composer.result}
           initialName={composer.customerName}
           initialEmail={composer.customerEmail}
+          preparedBy={composer.preparedBy}
           onClose={() => setComposer(null)}
         />
       ) : null}

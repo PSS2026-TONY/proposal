@@ -34,6 +34,29 @@
   }
 }
 
+.send-email-frame {
+  width: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 639px) {
+  .send-email-frame {
+    position: relative;
+    height: calc(var(--email-height, 2400px) * var(--email-scale, 1));
+  }
+
+  .send-email-frame iframe {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 700px;
+    max-width: none;
+    height: var(--email-height, 2400px);
+    transform: scale(var(--email-scale, 1));
+    transform-origin: top left;
+  }
+}
+
 .system-grid,
 .system-main {
   display: grid;

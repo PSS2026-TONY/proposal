@@ -2,7 +2,6 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankDraft, systemComponentRows } from "./proposal-model.ts";
-import { proposalJsonPath, proposalRoofPath, proposalStem } from "./proposal-blob-path.ts";
 import { applySolarNexusImport, parseSolarNexusProject } from "./solar-nexus-xml.ts";
 import { nrelApiKey } from "./nrel-key.ts";
 import {
@@ -336,14 +335,6 @@ describe("solar nexus xml", () => {
       ),
     );
     assert.deepEqual(imported.offers, { cash: false, ownership: true, propel: false });
-  });
-
-  it("names blob files with the customer and the id", () => {
-    const stem = proposalStem("James Davis", ID);
-    assert.equal(stem, `James Davis_${ID}`);
-    assert.equal(proposalJsonPath(stem), `James Davis_${ID}.json`);
-    assert.equal(proposalRoofPath(stem), `James Davis_${ID}.roof`);
-    assert.equal(proposalStem("  ../James/Davis  ", ID).includes("/"), false);
   });
 
   it("uses the public NREL demo key when no key is configured", () => {

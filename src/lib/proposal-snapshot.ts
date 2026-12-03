@@ -38,6 +38,8 @@ export type StoredProposal = {
   savedAt: string;
   proposal: CustomerProposal;
   roofImage: { contentType: RoofContentType } | null;
+  /** Access mode that accepted the write. Absent on snapshots saved before this field. */
+  access?: "public" | "private";
 };
 
 export function isProposalId(value: string): boolean {
@@ -195,9 +197,11 @@ export function parseStoredProposal(text: string): StoredProposal | null {
   const contentType = roofRecord ? normalizeContentType(roofRecord.contentType) : null;
   if (record.roofImage != null && !contentType) return null;
   const { stored } = snapshotFromDraft(draft, id, savedAt);
+  const access = record.access === "public" || record.access === "private" ? record.access : undefined;
   return {
     ...stored,
     roofImage: contentType ? { contentType } : null,
+    ...(access ? { access } : {}),
   };
 }
 
@@ -230,6 +234,7 @@ export type SendProposalEmailInput = {
   customerName: string;
   customerEmail: string;
   preparerNote: string;
+  preparedBy: string;
 };
 
 export function parseSendProposalEmail(input: unknown): SendProposalEmailInput {
@@ -246,6 +251,7 @@ export function parseSendProposalEmail(input: unknown): SendProposalEmailInput {
     customerName: str(record.customerName, 160),
     customerEmail,
     preparerNote: oneLineNote(typeof record.preparerNote === "string" ? record.preparerNote : ""),
+    preparedBy: str(record.preparedBy, 160),
   };
 }
 
