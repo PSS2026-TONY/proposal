@@ -621,7 +621,7 @@ function niceAxisMax(value: number): number {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="number-tile">
-      <p className="font-display text-xl font-semibold text-accent">{value}</p>
+      <p className="font-display text-xl font-semibold text-white">{value}</p>
       <p className="text-[11px] leading-tight text-panel-muted">{label}</p>
     </div>
   );
