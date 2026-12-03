@@ -1,6 +1,7 @@
 import {
   ADDERS,
   BATTERY_BRANDS,
+  BATTERY_EACH_PRICE,
   emptyAdders,
   emptyBatteryOffers,
   type AdderPrices,
@@ -340,10 +341,13 @@ function parseBatteryOffers(value: unknown): BatteryOffers {
   for (const brand of BATTERY_BRANDS) {
     const offer = asRecord(record[brand.id]);
     if (!offer) continue;
+    const count = finite(offer.count, 1, 100, 0);
+    const savedCount = count >= 1 ? count : Math.max(1, Math.round(finite(offer.capacityKwh, 0, 10_000, brand.defaultKwh) / brand.defaultKwh));
     offers[brand.id] = {
       selected: offer.selected === true,
-      capacityKwh: finite(offer.capacityKwh, 0, 10_000, brand.defaultKwh),
-      price: finite(offer.price, 0, 100_000_000, 0),
+      count: savedCount,
+      capacityKwh: Math.round(savedCount * brand.defaultKwh * 10) / 10,
+      price: finite(offer.price, 0, 100_000_000, savedCount * BATTERY_EACH_PRICE),
     };
   }
   return offers;

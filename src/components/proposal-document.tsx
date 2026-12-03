@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  batteryCountFor,
   compute,
   computeFor,
   designSrc,
@@ -267,6 +268,8 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
   return (
     <>
       {chosen.map(({ brand, offer }) => {
+        const count = batteryCountFor(brand, offer);
+        const capacityKwh = Math.round(count * brand.defaultKwh * 10) / 10;
         const generator =
           brand.id === "franklin" && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
         const price = Math.round(((offer.price || 0) + generator) * 100) / 100;
@@ -276,7 +279,7 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
             <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
             <h2 className="font-display mt-1 text-3xl font-semibold">{brand.label}</h2>
             <p className="mt-1 text-sm text-muted">
-              {brand.model} · {offer.capacityKwh} kWh
+              {count} × {brand.model} · {brand.defaultKwh} kWh each · {capacityKwh} kWh
             </p>
             {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
             <p className="mt-4 font-display text-4xl font-semibold text-accent">{money(price)}</p>

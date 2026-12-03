@@ -9,6 +9,8 @@ import {
   INVERTERS,
   PANELS,
   BATTERY_BRANDS,
+  batteryCountFor,
+  batterySized,
   blankDraft,
   dateInputValue,
   designSrc,
@@ -601,11 +603,14 @@ export function ProposalStudio() {
                       </label>
                       <p className="text-xs text-muted">{brand.model}</p>
                       <Num
-                        label="Capacity (kWh)"
-                        value={offer.capacityKwh}
-                        step="0.1"
-                        onChange={(capacityKwh) => patchBattery(brand.id, { capacityKwh })}
+                        label="Batteries"
+                        value={batteryCountFor(brand, offer)}
+                        step="1"
+                        onChange={(count) => patchBattery(brand.id, batterySized(brand, count))}
                       />
+                      <p className="text-xs text-muted">
+                        {brand.defaultKwh} kWh each · {batterySized(brand, batteryCountFor(brand, offer)).capacityKwh} kWh
+                      </p>
                       <Num
                         label="Price ($)"
                         value={offer.price}
