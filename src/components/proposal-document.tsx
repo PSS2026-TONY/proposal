@@ -10,7 +10,6 @@ import {
   YAxis,
 } from "recharts";
 import {
-  batteryOfferDollars,
   compute,
   computeFor,
   designSrc,
@@ -183,12 +182,9 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       ) : null}
 
       {roofOn ? <RoofSheet draft={draft} quote={roofQuote} separate={solarOn} /> : null}
-      {batteryOn ? <BatterySheet draft={draft} includedInSolar={solarOn} /> : null}
-      {!solarOn && (roofOn || batteryOn) ? (
-        <StandaloneTotal draft={draft} roofTotal={roofOn ? roofQuote.total : 0} />
-      ) : null}
+      {batteryOn ? <BatteryPages draft={draft} /> : null}
 
-      {solarOn ? <FinanceBoard draft={draft} /> : null}
+      {solarOn ? <FinancePages draft={draft} /> : null}
 
       <ClosingPage />
     </article>
@@ -257,55 +253,46 @@ function RoofStat({ label, value }: { label: string; value: string }) {
   );
 }
 
-function BatterySheet({ draft, includedInSolar }: { draft: ProposalDraft; includedInSolar: boolean }) {
+function BatteryPages({ draft }: { draft: ProposalDraft }) {
   const chosen = selectedBatteryOffers(draft);
-  const generator =
-    draft.batteryOffers?.franklin?.selected && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
-  return (
-    <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
-      <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
-      <h2 className="font-display mt-1 text-2xl font-semibold">Battery storage</h2>
-      {chosen.length === 0 ? (
+  if (chosen.length === 0) {
+    return (
+      <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+        <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
+        <h2 className="font-display mt-1 text-2xl font-semibold">Battery storage</h2>
         <p className="mt-3 text-sm text-muted">No battery brand is selected.</p>
-      ) : (
-        <dl className="mt-4 space-y-2">
-          {chosen.map(({ brand, offer }) => (
-            <div key={brand.id} className="flex items-baseline justify-between gap-4 border-b border-line py-2 text-sm">
-              <dt>
-                <span className="font-semibold">{brand.label}</span>
-                <span className="text-muted">
-                  {" "}
-                  · {brand.model} · {offer.capacityKwh} kWh
-                </span>
-              </dt>
-              <dd className="font-semibold tabular-nums">{money(offer.price)}</dd>
-            </div>
-          ))}
-          {generator > 0 ? (
-            <div className="flex items-baseline justify-between gap-4 border-b border-line py-2 text-sm">
-              <dt>Franklin Generator Smart Module</dt>
-              <dd className="font-semibold tabular-nums">{money(generator)}</dd>
-            </div>
-          ) : null}
-        </dl>
-      )}
-      {includedInSolar ? (
-        <p className="mt-2 text-xs text-muted">Included in the solar financing totals.</p>
-      ) : chosen.length > 0 ? (
-        <p className="mt-3 text-right text-sm font-semibold">Battery total {money(batteryOfferDollars(draft) + generator)}</p>
-      ) : null}
-    </section>
-  );
-}
-
-function StandaloneTotal({ draft, roofTotal }: { draft: ProposalDraft; roofTotal: number }) {
-  const generator =
-    draft.batteryOffers?.franklin?.selected && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
+      </section>
+    );
+  }
   return (
-    <section className="proposal-sheet rounded-card border border-line bg-card p-4 text-right shadow-sm">
-      <p className="text-xs font-semibold tracking-widest text-accent uppercase">Proposal total</p>
-      <p className="font-display text-3xl font-semibold">{money(roofTotal + batteryOfferDollars(draft) + generator)}</p>
-    </section>
+    <>
+      {chosen.map(({ brand, offer }) => {
+        const generator =
+          brand.id === "franklin" && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
+        const price = Math.round(((offer.price || 0) + generator) * 100) / 100;
+        const payment = monthlyPayment(price, BATTERY_APR, draft.termYears);
+        return (
+          <section key={brand.id} className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+            <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
+            <h2 className="font-display mt-1 text-3xl font-semibold">{brand.label}</h2>
+            <p className="mt-1 text-sm text-muted">
+              {brand.model} · {offer.capacityKwh} kWh
+            </p>
+            {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
+            <p className="mt-4 font-display text-4xl font-semibold text-accent">{money(price)}</p>
+            <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">Credit Human amount</p>
+            <p className="mt-2 text-sm text-muted">
+              $0 for 6 months, then {money(payment)}/mo · {BATTERY_APR.toFixed(2)}% · {formatYears(draft.termYears)} years
+            </p>
+            <div className="mt-4 grid max-w-md gap-2">
+              <Stat label="First 6 months" value={money(0)} />
+              <Stat label="Monthly payment starting month 7" value={money(payment)} />
+            </div>
+            <CreditHumanChart price={price} apr={BATTERY_APR} years={draft.termYears} payment={payment} />
+          </section>
+        );
+      })}
+    </>
   );
 }
 
@@ -385,74 +372,29 @@ const PROPEL_URL = "https://go.concertfin.com/r/910eb0844f0c";
 const PROJECTS_URL =
   "https://portfolio.realworklabs.com/X7WrJKAEqn?box=47.24984680413558%2C-63.417740673920704%2C31.91541684514787%2C-85.63209689335686";
 
-function FinanceBoard({ draft }: { draft: ProposalDraft }) {
+const BATTERY_APR = 8.99;
+
+function FinancePages({ draft }: { draft: ProposalDraft }) {
   const products = selectedProducts(draft);
-  const columns = products.length >= 3 ? "md:grid-cols-3" : products.length === 2 ? "md:grid-cols-2" : "";
-  const loan = products.includes("ownership") ? computeFor(draft, "ownership") : null;
-  const esaPrice = optionContractPrice(draft, "propel");
-  const rates = [8.99, 9.99, 10.99];
-  return (
-    <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
-      <p className="text-xs font-semibold tracking-widest text-accent uppercase">The numbers</p>
-      <h2 className="font-display mt-1 text-2xl font-semibold">Ways to pay</h2>
-      {products.length === 0 ? (
+  if (products.length === 0) {
+    return (
+      <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+        <p className="text-xs font-semibold tracking-widest text-accent uppercase">The numbers</p>
+        <h2 className="font-display mt-1 text-2xl font-semibold">Ways to pay</h2>
         <p className="mt-3 text-sm text-muted">No financing option is selected.</p>
-      ) : (
-        <div className={`mt-4 grid gap-3 ${columns}`}>
-          {products.map((product) => (
-            <FinanceColumn key={product} draft={draft} product={product} />
-          ))}
-        </div>
-      )}
-      <p className="mt-5 text-sm">
-        Over the next 25 years, you would pay{" "}
-        <span className="font-semibold text-accent">{money(compute(draft).utility25, 0)}</span> to the utility.
-        Not including the utility price going up one penny to inflation.
-      </p>
-      {loan && (
-        <CreditHumanChart
-          price={optionContractPrice(draft, "ownership")}
-          apr={draft.apr}
-          years={draft.termYears}
-          payment={loan.payment}
-        />
-      )}
-      {products.includes("propel") && (
-        <div className="mt-5 overflow-x-auto">
-          <table className="w-full min-w-md text-sm">
-            <thead>
-              <tr className="bg-accent text-left text-accent-ink">
-                <th className="px-3 py-2 font-medium">Prepaid rate</th>
-                {rates.map((rate) => (
-                  <th key={rate} className="px-3 py-2 font-medium">
-                    {rate.toFixed(2)}%
-                  </th>
-                ))}
-              </tr>
-            </thead>
-            <tbody>
-              <tr className="border-b border-line">
-                <td className="px-3 py-2">Monthly payment</td>
-                {rates.map((rate) => (
-                  <td key={rate} className="px-3 py-2">
-                    {money(monthlyPayment(esaPrice, rate, draft.termYears))}
-                  </td>
-                ))}
-              </tr>
-            </tbody>
-          </table>
-        </div>
-      )}
-      <p className="mt-6 text-xs leading-relaxed text-muted">
-        Estimates use the numbers entered for this proposal and a typical seasonal production shape scaled to
-        year-one kWh. REC prices move daily and are not guaranteed. A financed payment assumes approval for
-        that product. Public Service Solar is not a lender and does not guarantee incentives or utility rates.
-      </p>
-    </section>
+      </section>
+    );
+  }
+  return (
+    <>
+      {products.map((product) => (
+        <FinancePage key={product} draft={draft} product={product} />
+      ))}
+    </>
   );
 }
 
-function FinanceColumn({ draft, product }: { draft: ProposalDraft; product: Product }) {
+function FinancePage({ draft, product }: { draft: ProposalDraft; product: Product }) {
   const math = computeFor(draft, product);
   const price = optionContractPrice(draft, product);
   const tiles: { label: string; value: string }[] = [];
@@ -467,9 +409,15 @@ function FinanceColumn({ draft, product }: { draft: ProposalDraft; product: Prod
     if (math.paybackYears != null && math.paybackYears >= 0) {
       tiles.push({ label: "Payback", value: `${math.paybackYears.toFixed(1)} years` });
     }
-  } else {
+  } else if (product === "ownership") {
+    tiles.push({ label: "First 6 months", value: money(0) });
+    tiles.push({ label: "Monthly payment starting month 7", value: money(math.payment) });
     pushSavings("Year 1 monthly savings", math.monthlySavings);
-    tiles.push({ label: "Estimated monthly payment", value: money(math.payment) });
+    pushSavings("25-year savings", math.lifetimeSavings, 0);
+  } else {
+    tiles.push({ label: "First 2 months", value: money(0) });
+    tiles.push({ label: "Monthly payment starting month 3", value: money(math.payment) });
+    pushSavings("Year 1 monthly savings", math.monthlySavings);
     pushSavings("25-year savings", math.lifetimeSavings, 0);
   }
   const detail =
@@ -477,21 +425,40 @@ function FinanceColumn({ draft, product }: { draft: ProposalDraft; product: Prod
       ? "Paid in full. Incentives stay with the homeowner."
       : product === "ownership"
         ? `$0 for 6 months, then ${money(math.payment)}/mo · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`
-        : `${money(math.payment)}/mo · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`;
+        : `$0 for 2 months, then ${money(math.payment)}/mo from month 3 after PTO · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`;
   return (
-    <div className="flex flex-col rounded-card border border-line p-3">
-      <h3 className="font-display text-lg font-semibold leading-tight">{productTitle(product)}</h3>
-      <p className="mt-2 font-display text-2xl font-semibold text-accent">{money(price)}</p>
+    <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+      <p className="text-xs font-semibold tracking-widest text-accent uppercase">The numbers</p>
+      <h2 className="font-display mt-1 text-3xl font-semibold leading-tight">{productTitle(product)}</h2>
+      <p className="mt-4 font-display text-4xl font-semibold text-accent">{money(price)}</p>
       <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">
         {product === "propel" ? "Prepaid ESA amount" : "Solution price"}
       </p>
-      <p className="mt-2 text-xs leading-snug text-muted">{detail}</p>
-      <div className="mt-3 grid gap-2">
+      <p className="mt-2 max-w-xl text-sm leading-snug text-muted">{detail}</p>
+      <div className="mt-4 grid max-w-md gap-2">
         {tiles.map((tile) => (
           <Stat key={tile.label} label={tile.label} value={tile.value} />
         ))}
       </div>
-    </div>
+      {product === "cash" ? (
+        <p className="mt-5 max-w-xl text-sm">
+          Over the next 25 years, you would pay{" "}
+          <span className="font-semibold text-accent">{money(math.utility25, 0)}</span> to the utility.
+          Not including the utility price going up one penny to inflation.
+        </p>
+      ) : null}
+      {product === "ownership" ? (
+        <CreditHumanChart price={price} apr={draft.apr} years={draft.termYears} payment={math.payment} />
+      ) : null}
+      {product === "propel" ? (
+        <PropelChart price={price} apr={draft.apr} years={draft.termYears} payment={math.payment} />
+      ) : null}
+      <p className="mt-6 max-w-3xl text-xs leading-relaxed text-muted">
+        Estimates use the numbers entered for this proposal and a typical seasonal production shape scaled to
+        year-one kWh. REC prices move daily and are not guaranteed. A financed payment assumes approval for
+        that product. Public Service Solar is not a lender and does not guarantee incentives or utility rates.
+      </p>
+    </section>
   );
 }
 
@@ -511,13 +478,78 @@ function CreditHumanChart({
   years: number;
   payment: number;
 }) {
+  const endMonth = Math.max(1, Math.round(years * 12)) + 6;
+  return (
+    <PaymentChart
+      price={price}
+      apr={apr}
+      years={years}
+      payment={payment}
+      deferMonths={6}
+      startLabel="Month 7"
+      zeroLabel="First 6 months:"
+      payLabel={`Months 7–${endMonth}:`}
+      footnote={`Credit Human Credit Union. The first 6 months are deferred at $0. The payment shown is the estimate for this amount, ${apr.toFixed(2)}% APR, and ${formatYears(years)}-year term, and it starts in month 7. Subject to credit approval. Public Service Solar is not the lender.`}
+    />
+  );
+}
+
+function PropelChart({
+  price,
+  apr,
+  years,
+  payment,
+}: {
+  price: number;
+  apr: number;
+  years: number;
+  payment: number;
+}) {
+  const endMonth = Math.max(1, Math.round(years * 12)) + 2;
+  return (
+    <PaymentChart
+      price={price}
+      apr={apr}
+      years={years}
+      payment={payment}
+      deferMonths={2}
+      startLabel="Month 3 from PTO"
+      zeroLabel="First 2 months:"
+      payLabel={`Months 3–${endMonth}, from PTO:`}
+      footnote={`No payment for the first 2 months. The loan starts in month 3 from permission to operate (PTO) at ${apr.toFixed(2)}% APR for ${formatYears(years)} years. Subject to approval. Public Service Solar is not the lender.`}
+    />
+  );
+}
+
+function PaymentChart({
+  price,
+  apr,
+  years,
+  payment,
+  deferMonths,
+  startLabel,
+  zeroLabel,
+  payLabel,
+  footnote,
+}: {
+  price: number;
+  apr: number;
+  years: number;
+  payment: number;
+  deferMonths: number;
+  startLabel: string;
+  zeroLabel: string;
+  payLabel: string;
+  footnote: string;
+}) {
   const payMonths = Math.max(1, Math.round(years * 12));
-  const endMonth = payMonths + 6;
+  const endMonth = payMonths + deferMonths;
   const endYears = endMonth / 12;
   const yMax = niceAxisMax(payment);
   const ticks = [1, 0.75, 0.5, 0.25, 0].map((share) => Math.round(yMax * share));
   const barHeight = yMax > 0 ? Math.min(100, (payment / yMax) * 100) : 0;
   const priceLabel = Number.isInteger(price) ? money(price, 0) : money(price);
+  const stub = deferMonths <= 2 ? "w-[3%]" : "w-[7%]";
 
   return (
     <div className="credit-human-chart mt-6">
@@ -534,26 +566,26 @@ function CreditHumanChart({
             </div>
             <div className="relative min-w-0 flex-1 border-b border-l border-ink/30">
               <div className="absolute inset-0 flex items-end">
-                <div className="h-1.5 w-[7%] bg-[#c8cdc4]" />
+                <div className={`h-1.5 ${stub} bg-[#c8cdc4]`} />
                 <div className="flex-1 bg-[#6f9a3c]" style={{ height: `${barHeight}%` }} />
               </div>
             </div>
           </div>
           <div className="mt-2 flex justify-between pl-12 text-sm font-semibold text-ink">
-            <span>Month 7</span>
+            <span>{startLabel}</span>
             <span>{Number.isInteger(endYears) ? `Year ${endYears}` : `Year ${endYears.toFixed(1)}`}</span>
           </div>
         </div>
         <div className="space-y-5 text-sm">
           <div>
-            <p className="font-semibold">First 6 months:</p>
+            <p className="font-semibold">{zeroLabel}</p>
             <p className="mt-2 flex items-center gap-2">
               <span className="inline-block size-4 bg-[#c8cdc4]" />
               <span>$0/month</span>
             </p>
           </div>
           <div>
-            <p className="font-semibold">Months 7–{endMonth}:</p>
+            <p className="font-semibold">{payLabel}</p>
             <p className="mt-2 flex items-start gap-2">
               <span className="mt-1 inline-block size-4 shrink-0 bg-[#6f9a3c]" />
               <span>
@@ -564,11 +596,7 @@ function CreditHumanChart({
           </div>
         </div>
       </div>
-      <p className="mt-4 text-xs leading-relaxed text-muted">
-        Credit Human Credit Union. The first 6 months are deferred at $0. The payment shown is the estimate
-        for this amount, {apr.toFixed(2)}% APR, and {formatYears(years)}-year term, and it starts in month 7.
-        Subject to credit approval. Public Service Solar is not the lender.
-      </p>
+      <p className="mt-4 text-xs leading-relaxed text-muted">{footnote}</p>
     </div>
   );
 }

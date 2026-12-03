@@ -261,14 +261,8 @@ export function batteryOfferDollars(draft: ProposalDraft): number {
 }
 
 export function extrasDollars(draft: ProposalDraft): number {
-  const battery = proposalIncludesBattery(draft)
-    ? batteryOfferDollars(draft)
-    : draft.batteryModel
-      ? draft.batteryPrice || 0
-      : 0;
-  const franklin = proposalIncludesBattery(draft)
-    ? draft.batteryOffers?.franklin?.selected === true
-    : isFranklinBattery(draft.batteryModel ?? "");
+  const battery = proposalIncludesBattery(draft) ? 0 : draft.batteryModel ? draft.batteryPrice || 0 : 0;
+  const franklin = proposalIncludesBattery(draft) ? false : isFranklinBattery(draft.batteryModel ?? "");
   const generator = franklin && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
   const adders = ADDERS.reduce((sum, adder) => sum + (draft.adders?.[adder.id] || 0), 0);
   return roundMoney(battery + generator + adders);
