@@ -258,43 +258,6 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
         </p>
       </section>
 
-      <section className="proposal-sheet rounded-card border border-line bg-card p-6 shadow-sm">
-        <p className="text-xs font-semibold tracking-widest text-accent uppercase">Agreement snapshot</p>
-        <h2 className="font-display mt-1 text-2xl font-semibold">Ready to drop into the contract</h2>
-        <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2">
-          <Field k="Customer" v={draft.clientName} />
-          <Field k="Site" v={draft.address} />
-          <Field k="System" v={`${draft.systemKw.toFixed(3)} kW DC · ${draft.yearOneKwh.toLocaleString()} kWh year one`} />
-          <Field
-            k="Equipment"
-            v={[
-              `${draft.moduleCount}× ${draft.moduleModel}`,
-              `${draft.inverterCount}× ${equipmentDetail(draft.inverterModel)}`,
-              (draft.batteryModel ?? "") !== "" ? `${draft.batteryCount || 1}× ${draft.batteryModel}` : "",
-            ]
-              .filter(Boolean)
-              .join(" · ")}
-          />
-          <Field k="Price" v={money(draft.price)} />
-          <Field
-            k="Payment"
-            v={
-              draft.product === "cash"
-                ? "Cash at signing"
-                : draft.product === "ownership"
-                  ? `$0 for 6 months, then ${money(math.payment)} / mo · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} yr · Credit Human`
-                  : `${money(math.payment)} / mo · ${draft.apr.toFixed(2)}% · ${draft.termYears} yr`
-            }
-          />
-          <Field k="Product" v={productTitle(draft.product)} />
-          <Field k="Prepared" v={`${draft.preparedBy} · ${formatProposalDate(draft.date)}`} />
-        </dl>
-        <p className="mt-4 text-sm text-muted">
-          This page carries the same figures as the proposal. Attach your contract template next and these
-          fields can fill it.
-        </p>
-      </section>
-
       <ClosingPage />
     </article>
   );
@@ -484,14 +447,5 @@ function Row({ label, a, b, strong }: { label: string; a: string; b: string; str
       <td className="py-2">{a}</td>
       <td className="py-2">{b}</td>
     </tr>
-  );
-}
-
-function Field({ k, v }: { k: string; v: string }) {
-  return (
-    <div className="rounded-lg border border-line px-3 py-2">
-      <dt className="text-xs tracking-wide text-muted uppercase">{k}</dt>
-      <dd className="font-medium">{v || "—"}</dd>
-    </div>
   );
 }

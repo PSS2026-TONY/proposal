@@ -8,6 +8,7 @@ import {
   INVERTERS,
   PANELS,
   blankDraft,
+  compute,
   dateInputValue,
   designSrc,
   emptyAdders,
@@ -17,10 +18,12 @@ import {
   isFranklinBattery,
   money,
   monthlyBillFromUsage,
+  formatProposalDate,
   panelWatts,
   PREPARERS,
   preparerEmail,
   pvSystemDollars,
+  productTitle,
   srecCaption,
   monthlySrec,
   syncEquipment,
@@ -661,6 +664,7 @@ export function ProposalStudio() {
               ))}
             </ul>
           </section>
+          <AgreementSnapshot draft={draft} />
           <div className="lg:col-span-2">
             <button
               type="button"
@@ -674,6 +678,49 @@ export function ProposalStudio() {
       </div>
       )}
     </div>
+  );
+}
+
+function AgreementSnapshot({ draft }: { draft: ProposalDraft }) {
+  const math = compute(draft);
+  const years = Number.isInteger(draft.termYears) ? String(draft.termYears) : draft.termYears.toFixed(1);
+  const payment =
+    draft.product === "cash"
+      ? "Cash at signing"
+      : draft.product === "ownership"
+        ? `$0 for 6 months, then ${money(math.payment)} / mo · ${draft.apr.toFixed(2)}% · ${years} yr · Credit Human`
+        : `${money(math.payment)} / mo · ${draft.apr.toFixed(2)}% · ${draft.termYears} yr`;
+  const equipment = [
+    `${draft.moduleCount}× ${draft.moduleModel}`,
+    `${draft.inverterCount}× ${draft.inverterModel}`,
+    draft.batteryModel ? `${draft.batteryCount || 1}× ${draft.batteryModel}` : "",
+    draft.evChargerModel ? `${draft.evChargerCount || 1}× ${draft.evChargerModel}` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const rows: [string, string][] = [
+    ["Customer", draft.clientName],
+    ["Site", draft.address],
+    ["System", `${draft.systemKw.toFixed(3)} kW DC · ${draft.yearOneKwh.toLocaleString()} kWh year one`],
+    ["Equipment", equipment],
+    ["Price", money(draft.price)],
+    ["Payment", payment],
+    ["Product", productTitle(draft.product)],
+    ["Prepared", `${draft.preparedBy} · ${formatProposalDate(draft.date)}`],
+  ];
+  return (
+    <section className="no-print rounded-card border border-line bg-card p-4 lg:col-span-2">
+      <h2 className="font-display text-lg font-semibold">Agreement snapshot</h2>
+      <p className="mt-1 text-sm text-muted">Internal only. This does not appear on the customer proposal.</p>
+      <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2">
+        {rows.map(([label, value]) => (
+          <div key={label} className="rounded-lg border border-line px-3 py-2">
+            <dt className="text-xs tracking-wide text-muted uppercase">{label}</dt>
+            <dd className="font-medium">{value || "—"}</dd>
+          </div>
+        ))}
+      </dl>
+    </section>
   );
 }
 

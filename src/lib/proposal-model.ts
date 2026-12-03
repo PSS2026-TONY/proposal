@@ -240,6 +240,13 @@ export function preparerEmail(name: string, fallback = ""): string {
   return PREPARERS.find((person) => person.name === name)?.email ?? fallback;
 }
 
+export function todayInputValue(now = new Date()): string {
+  const year = now.getFullYear();
+  const month = String(now.getMonth() + 1).padStart(2, "0");
+  const day = String(now.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+}
+
 export function dateInputValue(value: string): string {
   if (/^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const named = /^([A-Za-z]+)\s+(\d{1,2}),\s+(\d{4})$/.exec(value.trim());
@@ -295,7 +302,7 @@ export function blankDraft(): ProposalDraft {
     preparedBy: "Tony Lostracco",
     preparedPhone: "(888) 270-2884",
     preparedEmail: "Tony@PublicServiceSolar.com",
-    date: "2026-10-28",
+    date: todayInputValue(),
     product: "propel",
     moduleCount: 25,
     moduleModel: "REC Solar REC460AA PURE-RX-DC",
