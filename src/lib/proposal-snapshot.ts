@@ -2,6 +2,7 @@ import {
   ADDERS,
   emptyAdders,
   type AdderPrices,
+  type FinanceOffers,
   type PriceMode,
   type Product,
   type ProposalDraft,
@@ -68,6 +69,8 @@ export function parseProposalDraft(input: unknown): ProposalDraft {
     address: str(record.address, 300),
     zip: str(record.zip, 16),
     state: str(record.state, 32),
+    projectDescription: str(record.projectDescription, 500),
+    solarNexusId: str(record.solarNexusId, 40),
     utilityId: "",
     utilityName: str(record.utilityName, 160),
     utilityRate: optionalRate(record.utilityRate),
@@ -94,6 +97,9 @@ export function parseProposalDraft(input: unknown): ProposalDraft {
     monthlyBill: finite(record.monthlyBill, 0, 100_000_000, 0),
     remainingBill: finite(record.remainingBill, 0, 100_000_000, 0),
     monthlyRec: finite(record.monthlyRec, 0, 100_000_000, 0),
+    offers: parseOffers(record.offers),
+    cashLoanPricePerWatt: optionalFinite(record.cashLoanPricePerWatt, 0, 100_000),
+    esaPricePerWatt: optionalFinite(record.esaPricePerWatt, 0, 100_000),
     priceMode: isPriceMode(priceMode) ? priceMode : "total",
     pvPrice: finite(record.pvPrice, 0, 100_000_000, 0),
     pricePerWatt: finite(record.pricePerWatt, 0, 100_000, 0),
@@ -119,6 +125,8 @@ export function snapshotFromDraft(
     address: draft.address,
     zip: draft.zip,
     state: draft.state,
+    projectDescription: draft.projectDescription,
+    solarNexusId: draft.solarNexusId,
     utilityName: draft.utilityName,
     utilityRate: draft.utilityRate,
     annualUsageKwh: draft.annualUsageKwh,
@@ -143,6 +151,9 @@ export function snapshotFromDraft(
     monthlyBill: draft.monthlyBill,
     remainingBill: draft.remainingBill,
     monthlyRec: draft.monthlyRec,
+    offers: draft.offers,
+    cashLoanPricePerWatt: draft.cashLoanPricePerWatt,
+    esaPricePerWatt: draft.esaPricePerWatt,
     priceMode: draft.priceMode,
     pvPrice: draft.pvPrice,
     pricePerWatt: draft.pricePerWatt,
@@ -274,6 +285,22 @@ function parseAdders(value: unknown): AdderPrices {
     adders[adder.id] = finite(record[adder.id], 0, 100_000_000, 0);
   }
   return adders;
+}
+
+function parseOffers(value: unknown): FinanceOffers | undefined {
+  const record = asRecord(value);
+  if (!record) return undefined;
+  return {
+    cash: record.cash === true,
+    ownership: record.ownership === true,
+    propel: record.propel === true,
+  };
+}
+
+function optionalFinite(value: unknown, min: number, max: number): number | undefined {
+  if (value == null || value === "") return undefined;
+  const number = finite(value, min, max, Number.NaN);
+  return Number.isFinite(number) ? number : undefined;
 }
 
 function optionalRate(value: unknown): number | null {

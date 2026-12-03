@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import type { UtilityChoice } from "@/lib/proposal-model";
+import { nrelApiKey } from "@/lib/nrel-key";
 
 export type UtilityLookup = {
   utilities: UtilityChoice[];
@@ -98,10 +99,7 @@ export const lookupUtility = createServerFn({ method: "POST" })
     return { zip };
   })
   .handler(async ({ data }): Promise<UtilityLookup> => {
-    const key = process.env.NREL_API_KEY?.trim();
-    if (!key) {
-      throw new Error("NREL_API_KEY is not set on this site.");
-    }
+    const key = nrelApiKey();
 
     const { lat, lon, state } = await coordinatesForZip(data.zip);
     const url = new URL("https://developer.nlr.gov/api/utility_rates/v3.json");

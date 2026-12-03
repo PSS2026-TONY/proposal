@@ -1,6 +1,12 @@
 export type Product = "propel" | "ownership" | "cash";
 export type PriceMode = "total" | "perWatt";
 
+export type FinanceOffers = {
+  cash: boolean;
+  ownership: boolean;
+  propel: boolean;
+};
+
 export const ADDERS = [
   { id: "mspUpgrade", label: "MSP upgrade" },
   { id: "mspReplacement", label: "MSP replacement" },
@@ -38,6 +44,8 @@ export type ProposalDraft = {
   address: string;
   zip: string;
   state: string;
+  projectDescription: string;
+  solarNexusId: string;
   utilityId: string;
   utilityName: string;
   utilityRate: number | null;
@@ -64,6 +72,9 @@ export type ProposalDraft = {
   monthlyBill: number;
   remainingBill: number;
   monthlyRec: number;
+  offers?: FinanceOffers;
+  cashLoanPricePerWatt?: number;
+  esaPricePerWatt?: number;
   priceMode: PriceMode;
   pvPrice: number;
   pricePerWatt: number;
@@ -150,26 +161,76 @@ function roundMoney(value: number): number {
   return Math.round(value * 100) / 100;
 }
 
-export function pvSystemDollars(draft: ProposalDraft): number {
-  if ((draft.priceMode ?? "total") === "perWatt") {
-    return roundMoney((draft.systemKw || 0) * 1000 * (draft.pricePerWatt || 0));
-  }
-  return roundMoney(draft.pvPrice ?? draft.price ?? 0);
+export function financeOffers(draft: ProposalDraft): FinanceOffers {
+  if (draft.offers) return draft.offers;
+  return {
+    cash: draft.product === "cash",
+    ownership: draft.product === "ownership",
+    propel: draft.product === "propel",
+  };
 }
 
-export function contractPrice(draft: ProposalDraft): number {
+/** Cash, then the loan, then the prepaid ESA. Only the boxes that are checked. */
+export function selectedProducts(draft: ProposalDraft): Product[] {
+  const offers = financeOffers(draft);
+  const products: Product[] = [];
+  if (offers.cash) products.push("cash");
+  if (offers.ownership) products.push("ownership");
+  if (offers.propel) products.push("propel");
+  return products;
+}
+
+/** Cash and the loan share one price per watt. The prepaid ESA has its own. */
+export function pricePerWattFor(draft: ProposalDraft, product: Product): number {
+  const chosen = product === "propel" ? draft.esaPricePerWatt : draft.cashLoanPricePerWatt;
+  if (typeof chosen === "number" && Number.isFinite(chosen)) return chosen;
+  if ((draft.priceMode ?? "total") === "perWatt") return draft.pricePerWatt || 0;
+  const watts = (draft.systemKw || 0) * 1000;
+  if (watts > 0 && (draft.pvPrice || 0) > 0) {
+    return Math.round(((draft.pvPrice || 0) / watts) * 100) / 100;
+  }
+  return draft.pricePerWatt || 0;
+}
+
+export function extrasDollars(draft: ProposalDraft): number {
   const battery = draft.batteryModel ? draft.batteryPrice || 0 : 0;
   const generator =
     isFranklinBattery(draft.batteryModel ?? "") && draft.generatorSmartModule
       ? draft.generatorSmartModulePrice || 0
       : 0;
   const adders = ADDERS.reduce((sum, adder) => sum + (draft.adders?.[adder.id] || 0), 0);
-  return roundMoney(pvSystemDollars(draft) + battery + generator + adders);
+  return roundMoney(battery + generator + adders);
+}
+
+export function optionContractPrice(draft: ProposalDraft, product: Product): number {
+  const pv = roundMoney((draft.systemKw || 0) * 1000 * pricePerWattFor(draft, product));
+  return roundMoney(pv + extrasDollars(draft));
+}
+
+export function pvSystemDollars(draft: ProposalDraft, product: Product = "cash"): number {
+  if (
+    product === "propel" ||
+    typeof draft.cashLoanPricePerWatt === "number" ||
+    (draft.priceMode ?? "total") === "perWatt"
+  ) {
+    return roundMoney((draft.systemKw || 0) * 1000 * pricePerWattFor(draft, product));
+  }
+  return roundMoney(draft.pvPrice ?? draft.price ?? 0);
+}
+
+export function contractPrice(draft: ProposalDraft): number {
+  const selected = selectedProducts(draft);
+  const pricedAs: Product =
+    selected.includes("cash") || selected.includes("ownership") ? "cash" : (selected[0] ?? "cash");
+  return optionContractPrice(draft, pricedAs);
 }
 
 export function withContractPrice(draft: ProposalDraft): ProposalDraft {
   const price = contractPrice(draft);
-  return price === draft.price ? draft : { ...draft, price };
+  const selected = selectedProducts(draft);
+  const product = selected.includes(draft.product) ? draft.product : (selected[0] ?? draft.product);
+  if (price === draft.price && product === draft.product) return draft;
+  return { ...draft, price, product };
 }
 
 export type PriceLine = { label: string; amount: number };
@@ -181,7 +242,7 @@ export function priceLines(draft: ProposalDraft): PriceLine[] {
         (draft.priceMode ?? "total") === "perWatt"
           ? `PV system · $${(draft.pricePerWatt || 0).toFixed(2)}/W`
           : "PV system",
-      amount: pvSystemDollars(draft),
+      amount: pvSystemDollars(draft, "cash"),
     },
   ];
   if (draft.batteryModel && (draft.batteryPrice || 0) > 0) {
@@ -288,12 +349,14 @@ const SEASON = [65, 85, 118, 138, 143, 108, 100, 118, 117, 100, 84, 58];
 export function blankDraft(): ProposalDraft {
   return {
     id: "draft",
-    clientName: "James Davis",
-    clientPhone: "(717) 802-1607",
-    clientEmail: "davis7x@hotmail.com",
-    address: "3929 Brookridge Dr, Mechanicsburg, PA 17050",
-    zip: "17050",
+    clientName: "",
+    clientPhone: "",
+    clientEmail: "",
+    address: "",
+    zip: "",
     state: "PA",
+    projectDescription: "",
+    solarNexusId: "",
     utilityId: "",
     utilityName: "",
     utilityRate: null,
@@ -320,11 +383,14 @@ export function blankDraft(): ProposalDraft {
     monthlyBill: 224.25,
     remainingBill: 15,
     monthlyRec: 27.94,
-    priceMode: "total",
-    pvPrice: 22885,
-    pricePerWatt: 2.99,
+    offers: { cash: true, ownership: true, propel: true },
+    cashLoanPricePerWatt: 2.59,
+    esaPricePerWatt: 1.99,
+    priceMode: "perWatt",
+    pvPrice: 29785,
+    pricePerWatt: 2.59,
     adders: emptyAdders(),
-    price: 22885,
+    price: 29785,
     apr: 8.99,
     termYears: 25,
     paymentOverride: "",
@@ -442,6 +508,10 @@ export function compute(d: ProposalDraft): ProposalMath {
     paybackYears,
     monthlyKwh,
   };
+}
+
+export function computeFor(draft: ProposalDraft, product: Product): ProposalMath {
+  return compute({ ...draft, product, price: optionContractPrice(draft, product) });
 }
 
 export function productTitle(product: Product): string {

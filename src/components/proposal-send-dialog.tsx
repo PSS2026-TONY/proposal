@@ -104,12 +104,13 @@ export function ProposalSendDialog({
   }
 
   return (
-    <div className="no-print fixed inset-0 z-50 bg-ink/50 max-sm:overflow-hidden max-sm:p-0 sm:overflow-y-auto sm:px-4 sm:py-8">
+    <div className="no-print fixed inset-0 z-50 flex bg-ink/50 max-sm:overflow-hidden">
+      <button type="button" className="hidden min-w-0 flex-1 sm:block" aria-label="Close" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="w-full bg-card max-sm:flex max-sm:h-dvh max-sm:max-h-dvh max-sm:flex-col max-sm:overflow-hidden sm:mx-auto sm:max-w-3xl sm:rounded-card sm:border sm:border-line sm:p-5 sm:shadow-lg"
+        className="flex h-dvh w-full max-h-dvh flex-col overflow-hidden bg-card sm:h-full sm:w-[32rem] sm:overflow-y-auto sm:border-l sm:border-line sm:p-5 sm:shadow-lg"
       >
         <div className="flex items-start justify-between gap-4 max-sm:shrink-0 max-sm:px-4 max-sm:pt-[max(1rem,env(safe-area-inset-top))] max-sm:pb-3">
           <div className="min-w-0">
