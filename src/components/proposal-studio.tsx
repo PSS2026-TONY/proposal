@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
-import { ImagePlus, Printer, Save, Trash2 } from "lucide-react";
+import { ImagePlus, Printer, Save, Send, Trash2 } from "lucide-react";
 import { ProposalDocument } from "@/components/proposal-document";
+import { ProposalSendDialog } from "@/components/proposal-send-dialog";
 import {
   ADDERS,
   BATTERIES,
@@ -35,6 +36,7 @@ import {
   type UtilityChoice,
 } from "@/lib/proposal-model";
 import { deleteProposal, listProposals, saveProposal, type SavedProposal } from "@/lib/proposal-store";
+import { publishProposal, type PublishResult } from "@/lib/proposal-share.functions";
 import { lookupUtility } from "@/lib/utility-lookup";
 
 const RATES = [8.99, 9.99, 10.99];
@@ -46,6 +48,12 @@ export function ProposalStudio() {
   const [status, setStatus] = useState("");
   const [dragging, setDragging] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
+  const [publishing, setPublishing] = useState(false);
+  const [composer, setComposer] = useState<{
+    result: PublishResult;
+    customerName: string;
+    customerEmail: string;
+  } | null>(null);
 
   useEffect(() => {
     listProposals()
@@ -130,6 +138,25 @@ export function ProposalStudio() {
     setStatus(`Saved ${next.clientName || "proposal"} with its Aurora image.`);
   }
 
+  async function onPublish() {
+    setPublishing(true);
+    setStatus("Saving the proposal link…");
+    try {
+      const result = await publishProposal({ data: draft });
+      setComposer({
+        result,
+        customerName: draft.clientName,
+        customerEmail: draft.clientEmail,
+      });
+      setStatus("Proposal link is ready.");
+    } catch (error) {
+      setComposer(null);
+      setStatus(error instanceof Error && error.message ? error.message : "Could not save the proposal link.");
+    } finally {
+      setPublishing(false);
+    }
+  }
+
   async function onDelete(id: string) {
     await deleteProposal(id);
     setSaved((list) => list.filter((item) => item.id !== id));
@@ -182,14 +209,25 @@ export function ProposalStudio() {
               Save
             </button>
             {page === "proposal" ? (
-              <button
-                type="button"
-                onClick={() => window.print()}
-                className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink"
-              >
-                <Printer className="size-4" />
-                Print
-              </button>
+              <>
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center gap-2 rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink"
+                >
+                  <Printer className="size-4" />
+                  Print
+                </button>
+                <button
+                  type="button"
+                  disabled={publishing}
+                  onClick={() => void onPublish()}
+                  className="inline-flex items-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-sm font-semibold disabled:opacity-60"
+                >
+                  <Send className="size-4" />
+                  {publishing ? "Saving…" : "Send"}
+                </button>
+              </>
             ) : (
               <button
                 type="button"
@@ -205,6 +243,7 @@ export function ProposalStudio() {
 
       {page === "proposal" ? (
         <div className="mx-auto max-w-[90rem] px-4 py-6">
+          {status ? <p className="no-print mb-4 text-sm text-muted">{status}</p> : null}
           <ProposalDocument draft={draft} />
         </div>
       ) : (
@@ -678,6 +717,14 @@ export function ProposalStudio() {
         </aside>
       </div>
       )}
+      {composer ? (
+        <ProposalSendDialog
+          result={composer.result}
+          initialName={composer.customerName}
+          initialEmail={composer.customerEmail}
+          onClose={() => setComposer(null)}
+        />
+      ) : null}
     </div>
   );
 }

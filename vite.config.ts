@@ -61,6 +61,49 @@ function pgliteBootstrapPlugin(): Plugin {
  * and returns the 302 / completion HTML. Deployed apps do not use the popup
  * (full-page OAuth redirect), so `apply: "serve"` is enough.
  */
+/**
+ * Dev-only roof image for a published proposal. Production uses the Nitro
+ * middleware in `server/middleware/proposal-roof.ts`. Registered before
+ * TanStack Start so `/p/:id/roof` is not swallowed by the SPA fallback.
+ */
+function proposalRoofPlugin(): Plugin {
+  return {
+    name: "proposal-roof",
+    apply: "serve",
+    configureServer(server) {
+      server.middlewares.use(async (req, res, next) => {
+        try {
+          const pathOnly = (req.url ?? "").split("?", 1)[0] ?? "";
+          const match = /^\/p\/([A-Za-z0-9_-]{22,43})\/roof$/.exec(pathOnly);
+          if (!match || (req.method ?? "GET").toUpperCase() !== "GET") {
+            next();
+            return;
+          }
+          const mod = (await server.ssrLoadModule("/src/lib/proposal-roof.server.ts")) as {
+            roofImageResponse: (id: string) => Promise<Response>;
+          };
+          const response = await mod.roofImageResponse(match[1] ?? "");
+          res.statusCode = response.status;
+          response.headers.forEach((value, key) => {
+            res.setHeader(key, value);
+          });
+          res.end(Buffer.from(await response.arrayBuffer()));
+        } catch (error) {
+          console.error(
+            "[proposal] roof image failed",
+            error instanceof Error ? error.name : "Error",
+          );
+          if (!res.headersSent) {
+            res.statusCode = 404;
+            res.setHeader("content-type", "text/plain; charset=utf-8");
+            res.end("Not found");
+          }
+        }
+      });
+    },
+  };
+}
+
 function authPopupPlugin(): Plugin {
   return {
     name: "app-builder:auth-popup",
@@ -160,6 +203,7 @@ export default defineConfig(({ command, isPreview }) => ({
   plugins: [
     pgliteBootstrapPlugin(),
     // Before tanstackStart so /auth/popup never falls through to the SPA.
+    proposalRoofPlugin(),
     authPopupPlugin(),
     // Dev-only /__app-env, read by scripts/check-auth-invariant.mjs.
     appEnvPlugin(),

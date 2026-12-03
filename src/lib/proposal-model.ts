@@ -454,6 +454,47 @@ export function designSrc(d: ProposalDraft): string {
   return d.imageDataUrl || SAMPLE_DESIGN;
 }
 
+export type SystemComponentRow = { label: string; qty: string; detail: string };
+
+/** Component rows for the customer proposal. Count rows are omitted when the count is zero. */
+export function systemComponentRows(draft: ProposalDraft): SystemComponentRow[] {
+  const rows: SystemComponentRow[] = [];
+  if (draft.moduleCount > 0) {
+    rows.push({ label: "Solar modules", qty: `(${draft.moduleCount})`, detail: draft.moduleModel });
+  }
+  if (draft.inverterCount > 0) {
+    rows.push({
+      label: "Inverters",
+      qty: `(${draft.inverterCount})`,
+      detail: displayModel(draft.inverterModel),
+    });
+  }
+  if ((draft.batteryCount ?? 0) > 0) {
+    rows.push({ label: "Batteries", qty: `(${draft.batteryCount})`, detail: draft.batteryModel });
+  }
+  if (
+    isFranklinBattery(draft.batteryModel ?? "") &&
+    draft.generatorSmartModule &&
+    (draft.batteryCount ?? 0) > 0
+  ) {
+    rows.push({ label: "Generator module", qty: "(1)", detail: "Generator Smart Module" });
+  }
+  if ((draft.evChargerCount ?? 0) > 0) {
+    rows.push({
+      label: "EV chargers",
+      qty: `(${draft.evChargerCount})`,
+      detail: draft.evChargerModel,
+    });
+  }
+  rows.push({ label: "System size", qty: "", detail: `${draft.systemKw.toFixed(3)} DC kW` });
+  rows.push({
+    label: "Year one production",
+    qty: "",
+    detail: `${draft.yearOneKwh.toLocaleString()} kWh`,
+  });
+  return rows;
+}
+
 export function fileToDesignUrl(file: File, maxWidth = 1600): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
