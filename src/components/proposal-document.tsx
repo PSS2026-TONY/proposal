@@ -73,7 +73,9 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
   const roofOn = proposalIncludesRoof(draft);
   const batteryOn = proposalIncludesBattery(draft);
   const roofQuote = quoteRoof(draft);
-  const solarShare = Math.max(0, Math.min(100, Math.round(math.solarShare)));
+  const usage = draft.annualUsageKwh || 0;
+  const production = draft.yearOneKwh || 0;
+  const solarShare = usage > 0 ? Math.round(Math.min(100, (Math.min(production, usage) / usage) * 100)) : 0;
   const eyebrow = !solarOn && roofOn && !batteryOn
     ? "Roofing"
     : !solarOn && batteryOn && !roofOn
@@ -172,7 +174,7 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
               <EnergyRing solar={solarShare} />
             </div>
             <p className="text-center text-xs text-muted">
-              Solar {solarShare}% · Utility {100 - solarShare}%
+              Solar {solarShare}% · Utility {100 - solarShare}% of annual usage
             </p>
           </div>
           <div className="rounded-card border border-line px-3 pt-2 pb-1">
