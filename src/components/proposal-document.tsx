@@ -1,3 +1,4 @@
+import { useEffect } from "react";
 import {
   Bar,
   BarChart,
@@ -33,7 +34,42 @@ import {
 } from "@/lib/proposal-model";
 import { GAF_ROOF_MATERIALS, quoteRoof } from "@/lib/roof-quote";
 
+const PRINT_PAGE_PX = 7.45 * 96;
+
+function fitProposalPages() {
+  document.querySelectorAll<HTMLElement>(".proposal-sheet, .proposal-close").forEach((sheet) => {
+    sheet.style.zoom = "1";
+    sheet.style.width = "100%";
+    let needed = sheet.scrollHeight;
+    let fit = needed > PRINT_PAGE_PX ? PRINT_PAGE_PX / needed : 1;
+    if (fit < 1) {
+      sheet.style.width = `${100 / fit}%`;
+      needed = sheet.scrollHeight;
+      fit = needed > PRINT_PAGE_PX ? PRINT_PAGE_PX / needed : 1;
+      sheet.style.width = fit < 1 ? `${100 / fit}%` : "";
+    } else {
+      sheet.style.width = "";
+    }
+    sheet.style.zoom = fit < 1 ? fit.toFixed(3) : "";
+  });
+}
+
+function resetProposalPages() {
+  document.querySelectorAll<HTMLElement>(".proposal-sheet, .proposal-close").forEach((sheet) => {
+    sheet.style.zoom = "";
+    sheet.style.width = "";
+  });
+}
+
 export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
+  useEffect(() => {
+    window.addEventListener("beforeprint", fitProposalPages);
+    window.addEventListener("afterprint", resetProposalPages);
+    return () => {
+      window.removeEventListener("beforeprint", fitProposalPages);
+      window.removeEventListener("afterprint", resetProposalPages);
+    };
+  }, []);
   const math = compute(draft);
   const src = designSrc(draft);
   const solarOn = proposalIncludesSolar(draft);
