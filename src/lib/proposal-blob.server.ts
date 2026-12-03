@@ -9,6 +9,13 @@ import {
   type BlobAccessMode,
 } from "@/lib/proposal-blob-access";
 import {
+  legacyProposalLocations,
+  parseProposalPointer,
+  proposalLocations,
+  proposalPointerPath,
+  type ProposalLocations,
+} from "@/lib/proposal-blob-paths";
+import {
   newProposalId,
   parseStoredProposal,
   snapshotFromDraft,
@@ -35,11 +42,11 @@ export function blobAccess(env: Record<string, string | undefined> = process.env
 }
 
 export function proposalJsonPath(id: string): string {
-  return `proposals/${id}/proposal.json`;
+  return legacyProposalLocations(id).jsonPath;
 }
 
 export function proposalRoofPath(id: string): string {
-  return `proposals/${id}/roof`;
+  return legacyProposalLocations(id).roofPath;
 }
 
 export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredProposal> {
@@ -57,7 +64,8 @@ export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredPro
 export async function readStoredProposal(id: string): Promise<PublicProposalResult> {
   if (!blobConfigured(process.env)) return { status: "unavailable" };
   try {
-    const result = await readBlob(proposalJsonPath(id));
+    const locations = await resolveLocations(id);
+    const result = await readBlob(locations.jsonPath);
     if (!result) return { status: "missing" };
     const text = await new Response(result.stream).text();
     const stored = parseStoredProposal(text);
@@ -75,7 +83,8 @@ export async function readRoofBytes(
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
   if (!blobConfigured(process.env)) return null;
   try {
-    const result = await readBlob(proposalRoofPath(id));
+    const locations = await resolveLocations(id);
+    const result = await readBlob(locations.roofPath);
     if (!result) return null;
     const bytes = new Uint8Array(await new Response(result.stream).arrayBuffer());
     const contentType = result.blob.contentType || "application/octet-stream";
@@ -93,21 +102,38 @@ async function writeProposal(
   roof: RoofPayload | null,
   access: BlobAccessMode,
 ): Promise<void> {
+  const locations = proposalLocations(stored.proposal.clientName, stored.id);
   const options = blobRequestOptions(access, process.env);
   if (roof) {
-    await put(proposalRoofPath(stored.id), Buffer.from(roof.bytes), {
+    await put(locations.roofPath, Buffer.from(roof.bytes), {
       ...options,
       contentType: roof.contentType,
       addRandomSuffix: false,
       allowOverwrite: false,
     });
   }
-  await put(proposalJsonPath(stored.id), JSON.stringify({ ...stored, access }), {
+  await put(locations.jsonPath, JSON.stringify({ ...stored, access }), {
     ...options,
     contentType: "application/json",
     addRandomSuffix: false,
     allowOverwrite: false,
   });
+  await put(proposalPointerPath(stored.id), JSON.stringify(locations), {
+    ...options,
+    contentType: "application/json",
+    addRandomSuffix: false,
+    allowOverwrite: false,
+  });
+}
+
+async function resolveLocations(id: string): Promise<ProposalLocations> {
+  const pointer = await readBlob(proposalPointerPath(id));
+  if (pointer?.stream) {
+    const text = await new Response(pointer.stream).text();
+    const parsed = parseProposalPointer(text, id);
+    if (parsed) return parsed;
+  }
+  return legacyProposalLocations(id);
 }
 
 async function readBlob(pathname: string) {
