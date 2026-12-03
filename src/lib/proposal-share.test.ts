@@ -2,6 +2,8 @@ import { readFileSync } from "node:fs";
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { blankDraft, systemComponentRows } from "./proposal-model.ts";
+import { proposalJsonPath, proposalRoofPath, proposalStem } from "./proposal-blob-path.ts";
+import { applySolarNexusImport, parseSolarNexusProject } from "./solar-nexus-xml.ts";
 import {
   customerFirstName,
   isProposalId,
@@ -246,3 +248,101 @@ describe("client bundle boundaries", () => {
     assert.doesNotMatch(customer, /AgreementSnapshot|<input|<textarea|<select/);
   });
 });
+
+const NEXUS_XML = `<?xml version="1.0"?>
+<project>
+<name>Smith, BLAIRE: Project</name>
+<description>Solar Battery Storage EV Charging Roofing Services</description>
+<applicationReferenceIds>
+<applicationReferenceId>
+<idValue>1365213</idValue>
+<idSource>SolarNexus</idSource>
+</applicationReferenceId>
+</applicationReferenceIds>
+<participants type="array">
+<participant>
+<contacts type="array">
+<contact>
+<firstName>BLAIRE</firstName>
+<lastName>Smith</lastName>
+<phoneNumber>
+<number>7326476657</number>
+<primary>false</primary>
+</phoneNumber>
+<emailAddress>
+<address>BLAIRE@gmail.com</address>
+</emailAddress>
+</contact>
+</contacts>
+<addresses type="array">
+<address>
+<addressUse>MAILING</addressUse>
+<line1>119 cedarwood dr</line1>
+<city>Brick</city>
+<state>NJ</state>
+<zipCode>08723</zipCode>
+</address>
+</addresses>
+<roles type="array">
+<role>CUSTOMER</role>
+</roles>
+</participant>
+</participants>
+<dateInitiated>2026-12-02 16:37:00 -0500</dateInitiated>
+<leadSource>Google Solar Ads</leadSource>
+<financePreference>-</financePreference>
+<electricDistributionSystems type="array">
+<electricDistributionSystem>
+<name>Jersey Central Power & Light</name>
+</electricDistributionSystem>
+</electricDistributionSystems>
+<site>
+<location>
+<addressUse>PROJECT</addressUse>
+<line1>119 cedarwood dr</line1>
+<city>Brick</city>
+<state>NJ</state>
+<zipCode>08723</zipCode>
+</location>
+</site>
+</project>`;
+
+describe("solar nexus xml", () => {
+  it("fills the intake from the project export", () => {
+    const imported = parseSolarNexusProject(NEXUS_XML);
+    assert.equal(imported.clientName, "BLAIRE Smith");
+    assert.equal(imported.clientPhone, "(732) 647-6657");
+    assert.equal(imported.clientEmail, "BLAIRE@gmail.com");
+    assert.equal(imported.address, "119 cedarwood dr, Brick, NJ 08723");
+    assert.equal(imported.zip, "08723");
+    assert.equal(imported.state, "NJ");
+    assert.equal(imported.date, "2026-12-02");
+    assert.equal(imported.projectDescription, "Solar Battery Storage EV Charging Roofing Services");
+    assert.equal(imported.utilityName, "Jersey Central Power & Light");
+    assert.equal(imported.solarNexusId, "1365213");
+    assert.equal(imported.offers, null);
+    const draft = applySolarNexusImport(blankDraft(), imported);
+    assert.equal(draft.clientName, "BLAIRE Smith");
+    assert.equal(draft.state, "NJ");
+    assert.equal(draft.offers?.cash, true);
+  });
+
+  it("maps a loan preference onto Credit Human only", () => {
+    const imported = parseSolarNexusProject(
+      NEXUS_XML.replace(
+        "<financePreference>-</financePreference>",
+        "<financePreference>Credit Human loan</financePreference>",
+      ),
+    );
+    assert.deepEqual(imported.offers, { cash: false, ownership: true, propel: false });
+  });
+
+  it("names blob files with the customer and the id", () => {
+    const stem = proposalStem("James Davis", ID);
+    assert.equal(stem, `James Davis_${ID}`);
+    assert.equal(proposalJsonPath(stem), `James Davis_${ID}.json`);
+    assert.equal(proposalRoofPath(stem), `James Davis_${ID}.roof`);
+    assert.equal(proposalStem("  ../James/Davis  ", ID).includes("/"), false);
+  });
+});
+

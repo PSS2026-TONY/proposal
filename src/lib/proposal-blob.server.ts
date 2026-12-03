@@ -1,5 +1,14 @@
 import { get, put, BlobNotFoundError } from "@vercel/blob";
 import {
+  isSafeProposalStem,
+  legacyProposalJsonPath,
+  legacyProposalRoofPath,
+  proposalIndexPath,
+  proposalJsonPath,
+  proposalRoofPath,
+  proposalStem,
+} from "@/lib/proposal-blob-path";
+import {
   newProposalId,
   parseStoredProposal,
   snapshotFromDraft,
@@ -27,31 +36,30 @@ export function blobAccess(env: Record<string, string | undefined> = process.env
   throw new Error("PROPOSAL_BLOB_ACCESS must be public or private.");
 }
 
-export function proposalJsonPath(id: string): string {
-  return `proposals/${id}/proposal.json`;
-}
-
-export function proposalRoofPath(id: string): string {
-  return `proposals/${id}/roof`;
-}
-
 export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredProposal> {
   if (!blobConfigured()) throw new Error(NOT_CONNECTED);
   const id = newProposalId();
+  const stem = proposalStem(draft.clientName, id);
   const { stored, roof } = snapshotFromDraft(draft, id);
   const access = blobAccess();
   try {
     if (roof) {
-      await put(proposalRoofPath(id), Buffer.from(roof.bytes), {
+      await put(proposalRoofPath(stem), Buffer.from(roof.bytes), {
         access,
         contentType: roof.contentType,
         addRandomSuffix: false,
         allowOverwrite: false,
       });
     }
-    await put(proposalJsonPath(id), JSON.stringify(stored), {
+    await put(proposalJsonPath(stem), JSON.stringify(stored), {
       access,
       contentType: "application/json",
+      addRandomSuffix: false,
+      allowOverwrite: false,
+    });
+    await put(proposalIndexPath(id), stem, {
+      access,
+      contentType: "text/plain",
       addRandomSuffix: false,
       allowOverwrite: false,
     });
@@ -64,7 +72,9 @@ export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredPro
 export async function readStoredProposal(id: string): Promise<PublicProposalResult> {
   if (!blobConfigured()) return { status: "unavailable" };
   try {
-    const result = await get(proposalJsonPath(id), { access: blobAccess(), useCache: false });
+    const stem = await readStem(id);
+    const path = stem ? proposalJsonPath(stem) : legacyProposalJsonPath(id);
+    const result = await get(path, { access: blobAccess(), useCache: false });
     if (!result || result.statusCode !== 200 || !result.stream) return { status: "missing" };
     const text = await new Response(result.stream).text();
     const stored = parseStoredProposal(text);
@@ -82,7 +92,9 @@ export async function readRoofBytes(
 ): Promise<{ bytes: Uint8Array; contentType: string } | null> {
   if (!blobConfigured()) return null;
   try {
-    const result = await get(proposalRoofPath(id), { access: blobAccess(), useCache: false });
+    const stem = await readStem(id);
+    const path = stem ? proposalRoofPath(stem) : legacyProposalRoofPath(id);
+    const result = await get(path, { access: blobAccess(), useCache: false });
     if (!result || result.statusCode !== 200 || !result.stream) return null;
     const bytes = new Uint8Array(await new Response(result.stream).arrayBuffer());
     const contentType = result.blob.contentType || "application/octet-stream";
@@ -92,6 +104,18 @@ export async function readRoofBytes(
     if (error instanceof BlobNotFoundError) return null;
     console.error("[proposal] roof read failed", error instanceof Error ? error.name : "Error");
     return null;
+  }
+}
+
+async function readStem(id: string): Promise<string | null> {
+  try {
+    const result = await get(proposalIndexPath(id), { access: blobAccess(), useCache: false });
+    if (!result || result.statusCode !== 200 || !result.stream) return null;
+    const stem = (await new Response(result.stream).text()).trim();
+    return isSafeProposalStem(stem, id) ? stem : null;
+  } catch (error) {
+    if (error instanceof BlobNotFoundError) return null;
+    throw error;
   }
 }
 

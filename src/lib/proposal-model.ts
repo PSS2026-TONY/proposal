@@ -44,6 +44,8 @@ export type ProposalDraft = {
   address: string;
   zip: string;
   state: string;
+  projectDescription: string;
+  solarNexusId: string;
   utilityId: string;
   utilityName: string;
   utilityRate: number | null;
@@ -347,12 +349,14 @@ const SEASON = [65, 85, 118, 138, 143, 108, 100, 118, 117, 100, 84, 58];
 export function blankDraft(): ProposalDraft {
   return {
     id: "draft",
-    clientName: "James Davis",
-    clientPhone: "(717) 802-1607",
-    clientEmail: "davis7x@hotmail.com",
-    address: "3929 Brookridge Dr, Mechanicsburg, PA 17050",
-    zip: "17050",
+    clientName: "",
+    clientPhone: "",
+    clientEmail: "",
+    address: "",
+    zip: "",
     state: "PA",
+    projectDescription: "",
+    solarNexusId: "",
     utilityId: "",
     utilityName: "",
     utilityRate: null,

@@ -37,6 +37,7 @@ import {
 import { deleteProposal, listProposals, saveProposal, type SavedProposal } from "@/lib/proposal-store";
 import { publishProposal, type PublishResult } from "@/lib/proposal-share.functions";
 import { lookupUtility } from "@/lib/utility-lookup";
+import { applySolarNexusImport, parseSolarNexusProject, solarNexusStatus } from "@/lib/solar-nexus-xml";
 
 const RATES = [8.99, 9.99, 10.99];
 
@@ -48,6 +49,7 @@ export function ProposalStudio() {
   const [dragging, setDragging] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
   const [publishing, setPublishing] = useState(false);
+  const [nexusXml, setNexusXml] = useState("");
   const [composer, setComposer] = useState<{
     result: PublishResult;
     customerName: string;
@@ -103,6 +105,18 @@ export function ProposalStudio() {
       utilityRate,
       monthlyBill: monthly ?? current.monthlyBill,
     };
+  }
+
+  function onNexusXml(xml: string) {
+    setNexusXml(xml);
+    if (!xml.includes("</project>") && !xml.includes("</Project>")) return;
+    try {
+      const imported = parseSolarNexusProject(xml);
+      setDraft((current) => withContractPrice(applySolarNexusImport(current, imported)));
+      setStatus(solarNexusStatus(imported));
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not read that XML.");
+    }
   }
 
   async function onLookupUtility() {
@@ -297,11 +311,50 @@ export function ProposalStudio() {
 
           <section className="space-y-3 rounded-card border border-line bg-card p-4">
             <h2 className="font-display text-lg font-semibold">Customer & site</h2>
-            <Field label="Client name" value={draft.clientName} onChange={(clientName) => patch({ clientName })} />
-            <Field label="Phone" value={draft.clientPhone} onChange={(clientPhone) => patch({ clientPhone })} />
-            <Field label="Email" value={draft.clientEmail} onChange={(clientEmail) => patch({ clientEmail })} />
-            <Field label="Address" value={draft.address} onChange={(address) => patch({ address })} />
-            <Field label="Zip" value={draft.zip ?? ""} onChange={(zip) => patch({ zip })} />
+            <label className="block text-sm font-medium">
+              Solar Nexus XML
+              <textarea
+                value={nexusXml}
+                onChange={(event) => onNexusXml(event.target.value)}
+                rows={5}
+                placeholder="Paste the Solar Nexus project export"
+                className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2 font-normal placeholder:text-muted"
+              />
+            </label>
+            <p className="text-xs text-muted">
+              Paste fills the fields below. Jobs without an export can be typed in by hand.
+            </p>
+            <Field
+              label="Client name"
+              value={draft.clientName}
+              placeholder="Client name"
+              onChange={(clientName) => patch({ clientName })}
+            />
+            <Field
+              label="Phone"
+              value={draft.clientPhone}
+              placeholder="Phone"
+              onChange={(clientPhone) => patch({ clientPhone })}
+            />
+            <Field
+              label="Email"
+              value={draft.clientEmail}
+              placeholder="Email"
+              onChange={(clientEmail) => patch({ clientEmail })}
+            />
+            <Field
+              label="Address"
+              value={draft.address}
+              placeholder="Address"
+              onChange={(address) => patch({ address })}
+            />
+            <Field label="Zip" value={draft.zip ?? ""} placeholder="Zip" onChange={(zip) => patch({ zip })} />
+            <Field
+              label="Description"
+              value={draft.projectDescription ?? ""}
+              placeholder="Description"
+              onChange={(projectDescription) => patch({ projectDescription })}
+            />
             <button
               type="button"
               onClick={() => void onLookupUtility()}
@@ -775,18 +828,21 @@ function Field({
   label,
   value,
   onChange,
+  placeholder,
 }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
+  placeholder?: string;
 }) {
   return (
     <label className="block text-sm font-medium">
       {label}
       <input
         value={value}
+        placeholder={placeholder}
         onChange={(event) => onChange(event.target.value)}
-        className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2 font-normal"
+        className="mt-1 w-full rounded-lg border border-line bg-card px-3 py-2 font-normal placeholder:text-muted"
       />
     </label>
   );

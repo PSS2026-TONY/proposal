@@ -74,12 +74,13 @@ export function ProposalSendDialog({
   }
 
   return (
-    <div className="no-print fixed inset-0 z-50 overflow-y-auto bg-ink/50 px-4 py-8">
+    <div className="no-print fixed inset-0 z-50 flex bg-ink/50">
+      <button type="button" className="hidden min-w-0 flex-1 md:block" aria-label="Close" onClick={onClose} />
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="mx-auto w-full max-w-3xl rounded-card border border-line bg-card p-5 shadow-lg"
+        className="flex h-full w-full flex-col overflow-y-auto bg-card p-5 shadow-lg md:w-[28rem] md:border-l md:border-line"
       >
         <div className="flex items-start justify-between gap-4">
           <div>
@@ -172,7 +173,7 @@ export function ProposalSendDialog({
         <iframe
           title="Rendered proposal email"
           srcDoc={html}
-          className="mt-2 h-[28rem] w-full rounded-lg border border-line bg-[#F0EFEE]"
+          className="mt-2 min-h-80 w-full flex-1 rounded-lg border border-line bg-[#F0EFEE]"
         />
       </div>
     </div>
