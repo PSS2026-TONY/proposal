@@ -1,9 +1,7 @@
+import { useEffect } from "react";
 import {
   Bar,
   BarChart,
-  Cell,
-  Pie,
-  PieChart,
   ResponsiveContainer,
   Tooltip,
   XAxis,
@@ -13,6 +11,7 @@ import {
   batteryCountFor,
   compute,
   computeFor,
+  CREDIT_HUMAN_YEARS,
   designSrc,
   formatProposalDate,
   money,
@@ -32,17 +31,51 @@ import {
 } from "@/lib/proposal-model";
 import { GAF_ROOF_MATERIALS, quoteRoof } from "@/lib/roof-quote";
 
+const PRINT_PAGE_PX = 7.45 * 96;
+
+function fitProposalPages() {
+  document.querySelectorAll<HTMLElement>(".proposal-sheet, .proposal-close").forEach((sheet) => {
+    sheet.style.zoom = "1";
+    sheet.style.width = "100%";
+    let needed = sheet.scrollHeight;
+    let fit = needed > PRINT_PAGE_PX ? PRINT_PAGE_PX / needed : 1;
+    if (fit < 1) {
+      sheet.style.width = `${100 / fit}%`;
+      needed = sheet.scrollHeight;
+      fit = needed > PRINT_PAGE_PX ? PRINT_PAGE_PX / needed : 1;
+      sheet.style.width = fit < 1 ? `${100 / fit}%` : "";
+    } else {
+      sheet.style.width = "";
+    }
+    sheet.style.zoom = fit < 1 ? fit.toFixed(3) : "";
+  });
+}
+
+function resetProposalPages() {
+  document.querySelectorAll<HTMLElement>(".proposal-sheet, .proposal-close").forEach((sheet) => {
+    sheet.style.zoom = "";
+    sheet.style.width = "";
+  });
+}
+
 export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
+  useEffect(() => {
+    window.addEventListener("beforeprint", fitProposalPages);
+    window.addEventListener("afterprint", resetProposalPages);
+    return () => {
+      window.removeEventListener("beforeprint", fitProposalPages);
+      window.removeEventListener("afterprint", resetProposalPages);
+    };
+  }, []);
   const math = compute(draft);
   const src = designSrc(draft);
   const solarOn = proposalIncludesSolar(draft);
   const roofOn = proposalIncludesRoof(draft);
   const batteryOn = proposalIncludesBattery(draft);
   const roofQuote = quoteRoof(draft);
-  const mix = [
-    { name: "Solar", value: Math.round(math.solarShare) },
-    { name: "Utility", value: Math.round(100 - math.solarShare) },
-  ];
+  const usage = draft.annualUsageKwh || 0;
+  const production = draft.yearOneKwh || 0;
+  const solarShare = usage > 0 ? Math.round(Math.min(100, (Math.min(production, usage) / usage) * 100)) : 0;
   const eyebrow = !solarOn && roofOn && !batteryOn
     ? "Roofing"
     : !solarOn && batteryOn && !roofOn
@@ -137,19 +170,11 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
         <div className="system-grid system-charts mt-2">
           <div className="rounded-card border border-line px-3 pt-2 pb-1">
             <p className="text-sm font-semibold">Post-solar energy mix</p>
-            <div className="system-chart h-24">
-              <ResponsiveContainer width="100%" height="100%">
-                <PieChart>
-                  <Pie data={mix} dataKey="value" nameKey="name" innerRadius={22} outerRadius={36} stroke="none">
-                    <Cell fill="var(--color-accent)" />
-                    <Cell fill="var(--color-line)" />
-                  </Pie>
-                  <Tooltip formatter={(value) => `${value}%`} />
-                </PieChart>
-              </ResponsiveContainer>
+            <div className="system-chart flex h-24 items-center justify-center">
+              <EnergyRing solar={solarShare} />
             </div>
             <p className="text-center text-xs text-muted">
-              Solar {Math.round(math.solarShare)}% · Utility {Math.round(100 - math.solarShare)}%
+              Solar {solarShare}% · Utility {100 - solarShare}% of annual usage
             </p>
           </div>
           <div className="rounded-card border border-line px-3 pt-2 pb-1">
@@ -168,6 +193,8 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
         </div>
       </section>
       ) : null}
+
+      {solarOn ? <WarrantyPage /> : null}
 
       {!solarOn && draft.imageDataUrl ? (
         <figure className="proposal-sheet overflow-hidden rounded-card border border-accent bg-paper">
@@ -189,6 +216,77 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
 
       <ClosingPage />
     </article>
+  );
+}
+
+function ringPoint(cx: number, cy: number, r: number, degrees: number) {
+  const rad = ((degrees - 90) * Math.PI) / 180;
+  return { x: cx + r * Math.cos(rad), y: cy + r * Math.sin(rad) };
+}
+
+function ringArc(cx: number, cy: number, r: number, start: number, end: number) {
+  const from = ringPoint(cx, cy, r, start);
+  const to = ringPoint(cx, cy, r, end);
+  const large = end - start > 180 ? 1 : 0;
+  return `M ${from.x} ${from.y} A ${r} ${r} 0 ${large} 1 ${to.x} ${to.y}`;
+}
+
+function EnergyRing({ solar }: { solar: number }) {
+  const pct = Math.max(0, Math.min(100, solar));
+  const r = 26;
+  const width = 12;
+  if (pct <= 0 || pct >= 100) {
+    return (
+      <svg viewBox="0 0 80 80" className="h-20 w-20" aria-hidden="true">
+        <circle cx="40" cy="40" r={r} fill="none" stroke={pct >= 100 ? "var(--color-accent)" : "var(--color-line)"} strokeWidth={width} />
+      </svg>
+    );
+  }
+  const solarEnd = pct * 3.6;
+  return (
+    <svg viewBox="0 0 80 80" className="h-20 w-20" aria-hidden="true">
+      <path d={ringArc(40, 40, r, solarEnd, 360)} fill="none" stroke="var(--color-line)" strokeWidth={width} />
+      <path d={ringArc(40, 40, r, 0, solarEnd)} fill="none" stroke="var(--color-accent)" strokeWidth={width} />
+    </svg>
+  );
+}
+
+function WarrantyPage() {
+  return (
+    <section className="proposal-sheet warranty-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-5">
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <p className="text-xs font-semibold tracking-widest text-accent uppercase">Built to last</p>
+          <h2 className="font-display mt-1 text-3xl font-semibold">Lifetime warranties</h2>
+          <p className="mt-1 max-w-xl text-sm text-muted">
+            Every Public Service Solar installation includes our Platinum Promise Lifetime Workmanship Warranty,
+            plus the manufacturer warranties on the equipment.
+          </p>
+        </div>
+        <img src="/products/enphase-platinum.png" alt="Enphase Platinum Installer" className="h-24 w-auto shrink-0" />
+      </div>
+      <figure className="mt-3 overflow-hidden rounded-card">
+        <img
+          src="/products/solar-array.jpg"
+          alt="Solar array with wire guards along the roof edge"
+          className="warranty-photo h-72 w-full object-cover object-center"
+        />
+      </figure>
+      <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
+        <li className="rounded-lg border border-line px-3 py-2">
+          <p className="font-semibold">Lifetime workmanship</p>
+          <p className="text-muted">Platinum Promise covers our installation for the life of the system.</p>
+        </li>
+        <li className="rounded-lg border border-line px-3 py-2">
+          <p className="font-semibold">Enphase Platinum</p>
+          <p className="text-muted">Installed by an Enphase Platinum Installer.</p>
+        </li>
+        <li className="rounded-lg border border-line px-3 py-2">
+          <p className="font-semibold">Wire guards</p>
+          <p className="text-muted">Guards along the array keep the wiring covered and protected.</p>
+        </li>
+      </ul>
+    </section>
   );
 }
 
@@ -254,6 +352,12 @@ function RoofStat({ label, value }: { label: string; value: string }) {
   );
 }
 
+const BATTERY_PRODUCT_IMAGE = {
+  franklin: { src: "/products/franklin.jpg", alt: "FranklinWH battery" },
+  tesla: { src: "/products/tesla.jpg", alt: "Tesla Powerwall" },
+  enphase: { src: "/products/enphase-battery.jpg", alt: "Enphase IQ Battery 10C" },
+} as const;
+
 function BatteryPages({ draft }: { draft: ProposalDraft }) {
   const chosen = selectedBatteryOffers(draft);
   if (chosen.length === 0) {
@@ -275,26 +379,35 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
         const expansion =
           brand.id === "tesla" && draft.teslaExpansionPack ? draft.teslaExpansionPackPrice || 0 : 0;
         const price = Math.round(((offer.price || 0) + generator + expansion) * 100) / 100;
-        const payment = monthlyPayment(price, BATTERY_APR, draft.termYears);
+        const payment = monthlyPayment(price, BATTERY_APR, CREDIT_HUMAN_YEARS);
         return (
           <section key={brand.id} className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
-            <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
-            <h2 className="font-display mt-1 text-3xl font-semibold">{brand.label}</h2>
-            <p className="mt-1 text-sm text-muted">
-              {count} × {brand.model} · {brand.defaultKwh} kWh each · {capacityKwh} kWh
-            </p>
-            {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
-            {expansion > 0 ? <p className="mt-1 text-sm text-muted">Expansion Pack {money(expansion)}</p> : null}
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
+                <h2 className="font-display mt-1 text-3xl font-semibold">{brand.label}</h2>
+                <p className="mt-1 text-sm text-muted">
+                  {count} × {brand.model} · {brand.defaultKwh} kWh each · {capacityKwh} kWh
+                </p>
+                {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
+                {expansion > 0 ? <p className="mt-1 text-sm text-muted">Expansion Pack {money(expansion)}</p> : null}
+              </div>
+              <img
+                src={BATTERY_PRODUCT_IMAGE[brand.id].src}
+                alt={BATTERY_PRODUCT_IMAGE[brand.id].alt}
+                className="h-32 w-28 shrink-0 rounded-md bg-white object-contain"
+              />
+            </div>
             <p className="mt-4 font-display text-4xl font-semibold text-accent">{money(price)}</p>
             <p className="text-[11px] font-semibold tracking-wide text-accent uppercase">Credit Human amount</p>
             <p className="mt-2 text-sm text-muted">
-              $0 for 6 months, then {money(payment)}/mo · {BATTERY_APR.toFixed(2)}% · {formatYears(draft.termYears)} years
+              $0 for 6 months, then {money(payment)}/mo · {BATTERY_APR.toFixed(2)}% · {CREDIT_HUMAN_YEARS} years
             </p>
             <div className="number-tiles">
               <Stat label="First 6 months" value={money(0)} />
               <Stat label="Monthly payment starting month 7" value={money(payment)} />
             </div>
-            <CreditHumanChart price={price} apr={BATTERY_APR} years={draft.termYears} payment={payment} />
+            <CreditHumanChart price={price} apr={BATTERY_APR} years={CREDIT_HUMAN_YEARS} payment={payment} />
           </section>
         );
       })}
@@ -334,6 +447,11 @@ function ClosingPage() {
       </div>
 
       <h3 className="font-display mt-10 text-3xl font-semibold text-white">About Us</h3>
+      <img
+        src="/products/enphase-platinum.png"
+        alt="Enphase Platinum Installer"
+        className="mt-4 h-24 w-auto"
+      />
       <p className="mt-3 max-w-3xl text-sm leading-relaxed text-panel-muted">
         Since 2018, Public Service Solar has been a trusted leader in premium solar, battery storage, EV
         charging, and roofing installations. As a Solar Power World Top Solar Contractor, Enphase Platinum
@@ -404,6 +522,7 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
   const math = computeFor(draft, product);
   const price = optionContractPrice(draft, product);
   const tiles: { label: string; value: string }[] = [];
+  let showNet = false;
   const pushSavings = (label: string, value: number, digits = 2) => {
     if (!Number.isFinite(value) || value < 0) return;
     tiles.push({ label, value: money(value, digits) });
@@ -422,13 +541,16 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
     tiles.push({ label: "Avg monthly utility", value: money(utility) });
     tiles.push({ label: "Loan payment", value: money(math.payment) });
     tiles.push({ label: "Monthly SREC", value: money(srec) });
-    tiles.push({ label: "Net vs utility", value: money(net) });
+    if (net > 0) {
+      showNet = true;
+      tiles.push({ label: "Net vs utility", value: money(net) });
+    }
   }
   const detail =
     product === "cash"
       ? "Paid in full. Incentives stay with the homeowner."
       : product === "ownership"
-        ? `$0 for 6 months, then ${money(math.payment)}/mo · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`
+        ? `$0 for 6 months, then ${money(math.payment)}/mo · ${draft.apr.toFixed(2)}% · ${CREDIT_HUMAN_YEARS} years`
         : `$0 for 2 months, then ${money(math.payment)}/mo from month 3 after PTO · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`;
   return (
     <section className="proposal-sheet finance-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
@@ -446,7 +568,7 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
       </div>
       {product !== "cash" ? (
         <p className="mx-auto mt-2 max-w-xl text-center text-xs text-muted">
-          Net vs utility is the average monthly bill minus the loan payment, plus the monthly SREC.
+          {showNet ? "Net vs utility is the average monthly bill minus the loan payment, plus the monthly SREC." : null}
           {product === "ownership" ? " The loan payment starts in month 7." : " The loan payment starts in month 3 from PTO."}
         </p>
       ) : null}
@@ -458,7 +580,7 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
         </p>
       ) : null}
       {product === "ownership" ? (
-        <CreditHumanChart price={price} apr={draft.apr} years={draft.termYears} payment={math.payment} />
+        <CreditHumanChart price={price} apr={draft.apr} years={CREDIT_HUMAN_YEARS} payment={math.payment} />
       ) : null}
       {product === "propel" ? (
         <PropelChart price={price} apr={draft.apr} years={draft.termYears} payment={math.payment} />
@@ -577,7 +699,7 @@ function PaymentChart({
             <div className="relative min-w-0 flex-1 border-b border-l border-ink/30">
               <div className="absolute inset-0 flex items-end">
                 <div className={`h-1.5 ${stub} bg-[#c8cdc4]`} />
-                <div className="flex-1 bg-[#6f9a3c]" style={{ height: `${barHeight}%` }} />
+                <div className="flex-1 bg-[#F0B31E]" style={{ height: `${barHeight}%` }} />
               </div>
             </div>
           </div>
@@ -597,7 +719,7 @@ function PaymentChart({
           <div>
             <p className="font-semibold">{payLabel}</p>
             <p className="mt-2 flex items-start gap-2">
-              <span className="mt-1 inline-block size-4 shrink-0 bg-[#6f9a3c]" />
+              <span className="mt-1 inline-block size-4 shrink-0 bg-[#F0B31E]" />
               <span>
                 <span className="text-2xl font-semibold">{money(payment, 0)}</span>
                 /month
@@ -620,7 +742,7 @@ function niceAxisMax(value: number): number {
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="number-tile">
-      <p className="font-display text-xl font-semibold text-accent">{value}</p>
+      <p className="font-display text-xl font-semibold text-white">{value}</p>
       <p className="text-[11px] leading-tight text-panel-muted">{label}</p>
     </div>
   );

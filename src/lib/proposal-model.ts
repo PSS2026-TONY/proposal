@@ -565,6 +565,8 @@ export function money(n: number, digits = 2): string {
   });
 }
 
+export const CREDIT_HUMAN_YEARS = 20;
+
 export function monthlyPayment(principal: number, aprPercent: number, years: number): number {
   const n = Math.round(years * 12);
   if (principal <= 0 || n <= 0) return 0;
@@ -591,12 +593,13 @@ export type ProposalMath = {
 
 export function compute(d: ProposalDraft): ProposalMath {
   const override = Number(d.paymentOverride);
+  const years = d.product === "ownership" ? CREDIT_HUMAN_YEARS : d.termYears;
   const payment =
     d.product === "cash"
       ? 0
       : d.paymentOverride.trim() !== "" && Number.isFinite(override)
         ? override
-        : monthlyPayment(d.price, d.apr, d.termYears);
+        : monthlyPayment(d.price, d.apr, years);
   const totalUtility = d.monthlyBill;
   const totalSolar = d.remainingBill + payment - d.monthlyRec;
   const monthlySavings = totalUtility - totalSolar;
