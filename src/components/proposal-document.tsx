@@ -18,7 +18,6 @@ import {
   formatProposalDate,
   money,
   monthlyPayment,
-  isEnphaseInverter,
   optionContractPrice,
   preparerEmail,
   productTitle,
@@ -116,13 +115,6 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       <section className="proposal-sheet system-sheet rounded-card border border-line bg-card p-4 shadow-sm">
         <p className="text-xs font-semibold tracking-widest text-accent uppercase">Your solar power system</p>
         <h2 className="font-display mt-1 text-2xl font-semibold">Your custom solar system</h2>
-        {isEnphaseInverter(draft.inverterModel) ? (
-          <img
-            src="/products/enphase-combiner.jpg"
-            alt="Enphase IQ Combiner 6C"
-            className="mt-2 h-16 w-auto rounded-md bg-white object-contain"
-          />
-        ) : null}
         <div className="system-main mt-2">
           <div className="rounded-card border border-line p-3">
             <h3 className="font-display text-base font-semibold">System components</h3>
