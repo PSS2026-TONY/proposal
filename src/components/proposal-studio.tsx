@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Printer, Save, Send, Trash2 } from "lucide-react";
 import { ProposalDocument } from "@/components/proposal-document";
 import { ProposalSendDialog } from "@/components/proposal-send-dialog";
@@ -8,10 +8,12 @@ import {
   EV_CHARGERS,
   INVERTERS,
   PANELS,
+  BATTERY_BRANDS,
   blankDraft,
   dateInputValue,
   designSrc,
   emptyAdders,
+  emptyBatteryOffers,
   equipmentGroups,
   fileToDesignUrl,
   financeOffers,
@@ -24,6 +26,9 @@ import {
   PREPARERS,
   preparerEmail,
   productTitle,
+  proposalIncludesBattery,
+  proposalIncludesRoof,
+  proposalIncludesSolar,
   srecCaption,
   monthlySrec,
   optionContractPrice,
@@ -31,12 +36,16 @@ import {
   selectedProducts,
   utilityRateLabel,
   withContractPrice,
+  type BatteryBrandId,
   type ProposalDraft,
   type UtilityChoice,
 } from "@/lib/proposal-model";
 import { deleteProposal, listProposals, saveProposal, type SavedProposal } from "@/lib/proposal-store";
 import { publishProposal, type PublishResult } from "@/lib/proposal-share.functions";
 import { lookupUtility } from "@/lib/utility-lookup";
+import { houseImage } from "@/lib/house-image";
+import { measureRoof } from "@/lib/roof-lookup";
+import { quoteRoof } from "@/lib/roof-quote";
 import { applySolarNexusImport, parseSolarNexusProject, solarNexusStatus } from "@/lib/solar-nexus-xml";
 
 const RATES = [8.99, 9.99, 10.99];
@@ -48,6 +57,8 @@ export function ProposalStudio() {
   const [status, setStatus] = useState("");
   const [dragging, setDragging] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
+  const [measuring, setMeasuring] = useState(false);
+  const houseKey = useRef("");
   const [publishing, setPublishing] = useState(false);
   const [nexusXml, setNexusXml] = useState("");
   const [composer, setComposer] = useState<{
@@ -63,6 +74,30 @@ export function ProposalStudio() {
       .catch(() => setStatus("Saved proposals could not be loaded in this browser."));
   }, []);
 
+  useEffect(() => {
+    if (draft.imageSource === "aurora" || draft.imageSource === "none") return;
+    if (draft.imageDataUrl && draft.imageSource !== "google") return;
+    const address = draft.address.trim();
+    const zip = draft.zip.trim();
+    if (address.length < 8 || !/^\d{5}/.test(zip)) return;
+    const key = `${address}|${zip}`;
+    if (houseKey.current === key && draft.imageSource === "google") return;
+    const timer = window.setTimeout(() => {
+      void houseImage({ data: { address, zip } })
+        .then((result) => {
+          houseKey.current = key;
+          setDraft((current) => {
+            if (current.imageSource === "aurora" || current.imageSource === "none") return current;
+            if (`${current.address.trim()}|${current.zip.trim()}` !== key) return current;
+            if (current.imageDataUrl && current.imageSource !== "google") return current;
+            return { ...current, imageDataUrl: result.dataUrl, imageSource: "google" };
+          });
+        })
+        .catch(() => undefined);
+    }, 800);
+    return () => window.clearTimeout(timer);
+  }, [draft.address, draft.zip, draft.imageSource, draft.imageDataUrl]);
+
   function patch(partial: Partial<ProposalDraft>) {
     setDraft((current) => withContractPrice({ ...current, ...partial }));
   }
@@ -71,12 +106,34 @@ export function ProposalStudio() {
     setDraft((current) => syncEquipment({ ...current, ...partial }));
   }
 
+  function patchBattery(id: BatteryBrandId, partial: Partial<ProposalDraft["batteryOffers"][BatteryBrandId]>) {
+    setDraft((current) => {
+      const batteryOffers = { ...(current.batteryOffers ?? emptyBatteryOffers()) };
+      batteryOffers[id] = { ...batteryOffers[id], ...partial };
+      return withContractPrice({ ...current, includeBattery: true, batteryOffers });
+    });
+  }
+
+  async function onMeasureRoof() {
+    setMeasuring(true);
+    setStatus("Measuring the roof…");
+    try {
+      const roof = await measureRoof({ data: { address: draft.address, zip: draft.zip } });
+      patch({ ...roof, includeRoof: true });
+      setStatus(`Roof measured. ${roof.wholeRoofSqFt.toLocaleString()} sq ft across ${roof.segmentCount} planes.`);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : "Could not measure that roof.");
+    } finally {
+      setMeasuring(false);
+    }
+  }
+
   async function onFile(file: File | undefined) {
     if (!file) return;
     setStatus("Reading Aurora export…");
     try {
       const imageDataUrl = await fileToDesignUrl(file);
-      patch({ imageDataUrl });
+      patch({ imageDataUrl, imageSource: "aurora" });
       setStatus("This proposal now has its own Aurora image.");
     } catch (error) {
       setStatus(error instanceof Error ? error.message : "Could not use that image.");
@@ -84,13 +141,9 @@ export function ProposalStudio() {
   }
 
   function openSaved(item: SavedProposal) {
-    setDraft(
-      syncEquipment({
-        ...item,
-        evChargerCount: item.evChargerCount ?? 0,
-        evChargerModel: item.evChargerModel ?? "",
-      }),
-    );
+    const next = { ...blankDraft(), ...item };
+    if (!item.imageSource && item.imageDataUrl) next.imageSource = "aurora";
+    setDraft(syncEquipment(next));
     setPage("proposal");
   }
 
@@ -264,10 +317,42 @@ export function ProposalStudio() {
       ) : (
       <div className="proposal-layout mx-auto grid max-w-6xl gap-6 px-4 py-6 lg:grid-cols-2">
         <aside className="no-print min-w-0 space-y-5 lg:col-span-2 lg:grid lg:grid-cols-2 lg:gap-6 lg:space-y-0">
+          <section className="space-y-3 rounded-card border border-line bg-card p-4 lg:col-span-2">
+            <h2 className="font-display text-lg font-semibold">This proposal</h2>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={proposalIncludesSolar(draft)}
+                  onChange={() => patch({ includeSolar: !proposalIncludesSolar(draft) })}
+                />
+                Solar
+              </label>
+              <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={proposalIncludesRoof(draft)}
+                  onChange={() => patch({ includeRoof: !proposalIncludesRoof(draft) })}
+                />
+                Add Roof Shingle System
+              </label>
+              <label className="flex items-center gap-2 rounded-lg border border-line px-3 py-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={proposalIncludesBattery(draft)}
+                  onChange={() => patch({ includeBattery: !proposalIncludesBattery(draft) })}
+                />
+                Battery
+              </label>
+            </div>
+            <p className="text-xs text-muted">
+              Leave Solar unchecked to send a roof-only or battery-only proposal. Leave Battery unchecked to hide it.
+            </p>
+          </section>
           <section className="rounded-card border border-line bg-card p-4">
-            <h2 className="font-display text-lg font-semibold">Aurora design</h2>
+            <h2 className="font-display text-lg font-semibold">House image</h2>
             <p className="mt-1 text-sm text-muted">
-              Export the layout from Aurora CAD and drop it here. Saving stores that image with this proposal only.
+              Google’s satellite image of the address is used until you drop an Aurora CAD export.
             </p>
             <label
               onDragOver={(event) => {
@@ -291,7 +376,7 @@ export function ProposalStudio() {
               />
               <span className="inline-flex items-center gap-2 text-sm font-semibold text-accent">
                 <ImagePlus className="size-4" />
-                {draft.imageDataUrl ? "Replace Aurora image" : "Add Aurora image"}
+                {draft.imageSource === "aurora" ? "Replace Aurora image" : "Replace with Aurora image"}
               </span>
               <input
                 type="file"
@@ -300,15 +385,17 @@ export function ProposalStudio() {
                 onChange={(event) => void onFile(event.target.files?.[0])}
               />
             </label>
-            {draft.imageDataUrl && (
+            {draft.imageSource === "aurora" ? (
               <button
                 type="button"
                 className="mt-2 text-sm text-muted underline"
-                onClick={() => patch({ imageDataUrl: null })}
+                onClick={() => patch({ imageDataUrl: null, imageSource: "" })}
               >
-                Use the sample roof until a new export is added
+                Use the Google image of this address
               </button>
-            )}
+            ) : draft.imageSource === "google" ? (
+              <p className="mt-2 text-xs text-muted">Showing the Google image for this address.</p>
+            ) : null}
           </section>
 
           <section className="space-y-3 rounded-card border border-line bg-card p-4">
@@ -453,6 +540,107 @@ export function ProposalStudio() {
             </label>
           </section>
 
+          {proposalIncludesRoof(draft) && (
+            <section className="space-y-3 rounded-card border border-line bg-card p-4 lg:col-span-2">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <h2 className="font-display text-lg font-semibold">Roof shingle system</h2>
+                <button
+                  type="button"
+                  disabled={measuring}
+                  onClick={() => void onMeasureRoof()}
+                  className="rounded-lg bg-accent px-3 py-2 text-sm font-semibold text-accent-ink disabled:opacity-60"
+                >
+                  {measuring ? "Measuring…" : "Measure roof"}
+                </button>
+              </div>
+              <p className="text-xs text-muted">
+                Uses the same Google Solar endpoint as the calculator. A square is 100 sq ft, plus {draft.roofWastePercent}% waste.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-4">
+                <Num label="Whole roof (sq ft)" value={draft.wholeRoofSqFt} onChange={(wholeRoofSqFt) => patch({ wholeRoofSqFt })} />
+                <Num label="Sloped area (sq ft)" value={draft.slopedAreaSqFt} onChange={(slopedAreaSqFt) => patch({ slopedAreaSqFt })} />
+                <Num label="Flat area (sq ft)" value={draft.flatSqFt} onChange={(flatSqFt) => patch({ flatSqFt })} />
+                <Num label="Roof planes" value={draft.segmentCount} onChange={(segmentCount) => patch({ segmentCount })} />
+              </div>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <Num label="Price per square ($)" value={draft.roofPricePerSq} step="1" onChange={(roofPricePerSq) => patch({ roofPricePerSq })} />
+                <Num label="Waste (%)" value={draft.roofWastePercent} step="1" onChange={(roofWastePercent) => patch({ roofWastePercent })} />
+                <Num label="Flat adder ($/square)" value={draft.flatRoofAdderPerSq} step="1" onChange={(flatRoofAdderPerSq) => patch({ flatRoofAdderPerSq })} />
+              </div>
+              <label className="flex items-center gap-2 text-sm font-medium">
+                <input
+                  type="checkbox"
+                  checked={draft.includeRoofDumpster !== false}
+                  onChange={(event) => patch({ includeRoofDumpster: event.target.checked })}
+                />
+                Include dumpster rental
+              </label>
+              {draft.includeRoofDumpster !== false && (
+                <Num label="Dumpster ($)" value={draft.roofDumpsterPrice} step="1" onChange={(roofDumpsterPrice) => patch({ roofDumpsterPrice })} />
+              )}
+              <p className="text-sm font-semibold">Roof total {money(quoteRoof(draft).total)}</p>
+            </section>
+          )}
+
+          {proposalIncludesBattery(draft) && (
+            <section className="space-y-3 rounded-card border border-line bg-card p-4 lg:col-span-2">
+              <h2 className="font-display text-lg font-semibold">Battery</h2>
+              <p className="text-xs text-muted">Check the brands to show. Uncheck Battery above to hide this from the customer.</p>
+              <div className="grid gap-3 lg:grid-cols-3">
+                {BATTERY_BRANDS.map((brand) => {
+                  const offer = (draft.batteryOffers ?? emptyBatteryOffers())[brand.id];
+                  return (
+                    <div key={brand.id} className="space-y-3 rounded-lg border border-line p-3">
+                      <label className="flex items-center gap-2 text-sm font-semibold">
+                        <input
+                          type="checkbox"
+                          checked={offer.selected}
+                          onChange={(event) => patchBattery(brand.id, { selected: event.target.checked })}
+                        />
+                        {brand.label}
+                      </label>
+                      <p className="text-xs text-muted">{brand.model}</p>
+                      <Num
+                        label="Capacity (kWh)"
+                        value={offer.capacityKwh}
+                        step="0.1"
+                        onChange={(capacityKwh) => patchBattery(brand.id, { capacityKwh })}
+                      />
+                      <Num
+                        label="Price ($)"
+                        value={offer.price}
+                        step="0.01"
+                        onChange={(price) => patchBattery(brand.id, { price })}
+                      />
+                      {brand.id === "franklin" && offer.selected && (
+                        <>
+                          <label className="flex items-center gap-2 text-sm font-medium">
+                            <input
+                              type="checkbox"
+                              checked={draft.generatorSmartModule ?? false}
+                              onChange={(event) => patch({ generatorSmartModule: event.target.checked })}
+                            />
+                            Generator Smart Module
+                          </label>
+                          {draft.generatorSmartModule && (
+                            <Num
+                              label="Generator Smart Module ($)"
+                              value={draft.generatorSmartModulePrice ?? 0}
+                              step="0.01"
+                              onChange={(generatorSmartModulePrice) => patch({ generatorSmartModulePrice })}
+                            />
+                          )}
+                        </>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </section>
+          )}
+
+          {proposalIncludesSolar(draft) && (
+          <>
           <section className="space-y-3 rounded-card border border-line bg-card p-4">
             <h2 className="font-display text-lg font-semibold">System</h2>
             <Num label="Module count" value={draft.moduleCount} onChange={(moduleCount) => patchEquipment({ moduleCount })} />
@@ -499,6 +687,8 @@ export function ProposalStudio() {
               disabled={isEnphaseInverter(draft.inverterModel)}
               hint={isEnphaseInverter(draft.inverterModel) ? "Matches the panel count" : undefined}
             />
+            {!proposalIncludesBattery(draft) && (
+            <>
             <Choice
               label="Battery"
               value={draft.batteryModel ?? ""}
@@ -550,6 +740,8 @@ export function ProposalStudio() {
                   />
                 )}
               </>
+            )}
+            </>
             )}
             <Choice
               label="EV charger"
@@ -695,6 +887,8 @@ export function ProposalStudio() {
               </>
             )}
           </section>
+          </>
+          )}
 
           <section className="rounded-card border border-line bg-card p-4">
             <div className="flex items-center justify-between">

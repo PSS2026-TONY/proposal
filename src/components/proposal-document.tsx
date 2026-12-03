@@ -10,6 +10,7 @@ import {
   YAxis,
 } from "recharts";
 import {
+  batteryOfferDollars,
   compute,
   computeFor,
   designSrc,
@@ -19,20 +20,47 @@ import {
   optionContractPrice,
   preparerEmail,
   productTitle,
+  proposalIncludesBattery,
+  proposalIncludesRoof,
+  proposalIncludesSolar,
+  selectedBatteryOffers,
   selectedProducts,
   systemComponentRows,
   utilityRateLabel,
   type Product,
   type ProposalDraft,
 } from "@/lib/proposal-model";
+import { GAF_ROOF_MATERIALS, quoteRoof } from "@/lib/roof-quote";
 
 export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
   const math = compute(draft);
   const src = designSrc(draft);
+  const solarOn = proposalIncludesSolar(draft);
+  const roofOn = proposalIncludesRoof(draft);
+  const batteryOn = proposalIncludesBattery(draft);
+  const roofQuote = quoteRoof(draft);
   const mix = [
     { name: "Solar", value: Math.round(math.solarShare) },
     { name: "Utility", value: Math.round(100 - math.solarShare) },
   ];
+  const eyebrow = !solarOn && roofOn && !batteryOn
+    ? "Roofing"
+    : !solarOn && batteryOn && !roofOn
+      ? "Battery storage"
+      : "Solar energy redefined";
+  const headline = !solarOn && roofOn && !batteryOn
+    ? "A new GAF Lifetime roof, one clear proposal."
+    : !solarOn && batteryOn && !roofOn
+      ? "Home battery storage, one clear proposal."
+      : solarOn && roofOn && batteryOn
+        ? "Solar, storage, and a new roof, one clear proposal."
+        : solarOn && roofOn
+          ? "Solar and a new roof, one clear proposal."
+          : solarOn && batteryOn
+            ? "Solar and storage, one clear proposal."
+            : roofOn && batteryOn
+              ? "A new roof and home battery storage, one clear proposal."
+              : "Clean energy, lower bills, one clear proposal.";
 
   return (
     <article className="proposal-pages mx-auto flex w-full min-w-0 max-w-[11in] flex-col gap-6">
@@ -42,9 +70,9 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
           <p className="text-xs tracking-widest text-muted uppercase">{formatProposalDate(draft.date)}</p>
         </div>
         <div className="px-6 pt-10 pb-8">
-          <p className="text-xs font-semibold tracking-widest text-accent uppercase">Solar energy redefined</p>
+          <p className="text-xs font-semibold tracking-widest text-accent uppercase">{eyebrow}</p>
           <h1 className="font-display mt-3 max-w-xl text-4xl leading-tight font-semibold">
-            Clean energy, lower bills, one clear proposal.
+            {headline}
           </h1>
           <p className="mt-4 inline-flex rounded-full border border-accent px-4 py-2 font-display text-lg">
             Public Service Solar
@@ -82,6 +110,7 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
         </div>
       </section>
 
+      {solarOn ? (
       <section className="proposal-sheet system-sheet rounded-card border border-line bg-card p-4 shadow-sm">
         <p className="text-xs font-semibold tracking-widest text-accent uppercase">Your solar power system</p>
         <h2 className="font-display mt-1 text-2xl font-semibold">Your custom solar system</h2>
@@ -97,11 +126,11 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
           <figure className="system-figure overflow-hidden rounded-card border border-accent bg-paper">
             <img
               src={src}
-              alt={`Aurora design for ${draft.clientName || "this proposal"}`}
+              alt={draft.imageSource === "google" ? `Google image of ${draft.address || "the project address"}` : `Aurora design for ${draft.clientName || "this proposal"}`}
               className="system-photo h-56 w-full object-cover"
             />
             <figcaption className="px-2 py-1 text-[11px] leading-tight text-muted">
-              Aurora Design for this proposal only.
+              {draft.imageSource === "google" ? "Google image of the project address." : "Aurora Design for this proposal only."}
             </figcaption>
           </figure>
         </div>
@@ -138,11 +167,145 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
           </div>
         </div>
       </section>
+      ) : null}
 
-      <FinanceBoard draft={draft} />
+      {!solarOn && draft.imageDataUrl ? (
+        <figure className="proposal-sheet overflow-hidden rounded-card border border-accent bg-paper">
+          <img
+            src={src}
+            alt={draft.imageSource === "google" ? `Google image of ${draft.address || "the project address"}` : "Project image"}
+            className="h-64 w-full object-cover"
+          />
+          <figcaption className="px-3 py-2 text-xs text-muted">
+            {draft.imageSource === "google" ? "Google image of the project address." : "Aurora Design for this proposal only."}
+          </figcaption>
+        </figure>
+      ) : null}
+
+      {roofOn ? <RoofSheet draft={draft} quote={roofQuote} separate={solarOn} /> : null}
+      {batteryOn ? <BatterySheet draft={draft} includedInSolar={solarOn} /> : null}
+      {!solarOn && (roofOn || batteryOn) ? (
+        <StandaloneTotal draft={draft} roofTotal={roofOn ? roofQuote.total : 0} />
+      ) : null}
+
+      {solarOn ? <FinanceBoard draft={draft} /> : null}
 
       <ClosingPage />
     </article>
+  );
+}
+
+function RoofSheet({
+  draft,
+  quote,
+  separate,
+}: {
+  draft: ProposalDraft;
+  quote: ReturnType<typeof quoteRoof>;
+  separate: boolean;
+}) {
+  return (
+    <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+      <p className="text-xs font-semibold tracking-widest text-accent uppercase">GAF Lifetime Roofing System</p>
+      <h2 className="font-display mt-1 text-2xl font-semibold">Roof shingle system</h2>
+      <p className="mt-2 max-w-3xl text-sm text-muted">
+        Timberline HDZ, tear-off, and disposal. Measurements come from the same Google Solar imagery as the
+        calculator. A site survey confirms the final squares.
+      </p>
+      <dl className="mt-4 grid gap-2 sm:grid-cols-4">
+        <RoofStat label="Whole roof" value={`${Math.round(draft.wholeRoofSqFt).toLocaleString()} sq ft`} />
+        <RoofStat label="Sloped" value={`${Math.round(draft.slopedAreaSqFt).toLocaleString()} sq ft`} />
+        <RoofStat label="Flat / under 15°" value={`${Math.round(draft.flatSqFt).toLocaleString()} sq ft`} />
+        <RoofStat label="Roof planes" value={String(draft.segmentCount)} />
+      </dl>
+      <ul className="mt-4 grid gap-1 text-sm sm:grid-cols-2">
+        {GAF_ROOF_MATERIALS.map((item) => (
+          <li key={item}>{item}</li>
+        ))}
+      </ul>
+      <dl className="mt-4 space-y-2 text-sm">
+        <div className="flex justify-between gap-4 border-b border-line py-2">
+          <dt>
+            GAF system · ${draft.roofPricePerSq.toFixed(0)}/square
+            {draft.flatSqFt > 0 ? ` · flat +$${draft.flatRoofAdderPerSq.toFixed(0)}/square` : ""}
+            {` · ${draft.roofWastePercent}% waste`}
+          </dt>
+          <dd className="font-semibold tabular-nums">{money(quote.systemAmount)}</dd>
+        </div>
+        {draft.includeRoofDumpster ? (
+          <div className="flex justify-between gap-4 border-b border-line py-2">
+            <dt>Dumpster rental</dt>
+            <dd className="font-semibold tabular-nums">{money(quote.dumpsterAmount)}</dd>
+          </div>
+        ) : null}
+        <div className="flex justify-between gap-4 py-2">
+          <dt className="font-semibold">Roof total</dt>
+          <dd className="font-semibold tabular-nums">{money(quote.total)}</dd>
+        </div>
+      </dl>
+      {separate ? <p className="mt-2 text-xs text-muted">Priced separately from the solar financing.</p> : null}
+    </section>
+  );
+}
+
+function RoofStat({ label, value }: { label: string; value: string }) {
+  return (
+    <div className="rounded-lg border border-line px-3 py-2">
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="font-semibold tabular-nums">{value}</dd>
+    </div>
+  );
+}
+
+function BatterySheet({ draft, includedInSolar }: { draft: ProposalDraft; includedInSolar: boolean }) {
+  const chosen = selectedBatteryOffers(draft);
+  const generator =
+    draft.batteryOffers?.franklin?.selected && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
+  return (
+    <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+      <p className="text-xs font-semibold tracking-widest text-accent uppercase">Home battery</p>
+      <h2 className="font-display mt-1 text-2xl font-semibold">Battery storage</h2>
+      {chosen.length === 0 ? (
+        <p className="mt-3 text-sm text-muted">No battery brand is selected.</p>
+      ) : (
+        <dl className="mt-4 space-y-2">
+          {chosen.map(({ brand, offer }) => (
+            <div key={brand.id} className="flex items-baseline justify-between gap-4 border-b border-line py-2 text-sm">
+              <dt>
+                <span className="font-semibold">{brand.label}</span>
+                <span className="text-muted">
+                  {" "}
+                  · {brand.model} · {offer.capacityKwh} kWh
+                </span>
+              </dt>
+              <dd className="font-semibold tabular-nums">{money(offer.price)}</dd>
+            </div>
+          ))}
+          {generator > 0 ? (
+            <div className="flex items-baseline justify-between gap-4 border-b border-line py-2 text-sm">
+              <dt>Franklin Generator Smart Module</dt>
+              <dd className="font-semibold tabular-nums">{money(generator)}</dd>
+            </div>
+          ) : null}
+        </dl>
+      )}
+      {includedInSolar ? (
+        <p className="mt-2 text-xs text-muted">Included in the solar financing totals.</p>
+      ) : chosen.length > 0 ? (
+        <p className="mt-3 text-right text-sm font-semibold">Battery total {money(batteryOfferDollars(draft) + generator)}</p>
+      ) : null}
+    </section>
+  );
+}
+
+function StandaloneTotal({ draft, roofTotal }: { draft: ProposalDraft; roofTotal: number }) {
+  const generator =
+    draft.batteryOffers?.franklin?.selected && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
+  return (
+    <section className="proposal-sheet rounded-card border border-line bg-card p-4 text-right shadow-sm">
+      <p className="text-xs font-semibold tracking-widest text-accent uppercase">Proposal total</p>
+      <p className="font-display text-3xl font-semibold">{money(roofTotal + batteryOfferDollars(draft) + generator)}</p>
+    </section>
   );
 }
 
