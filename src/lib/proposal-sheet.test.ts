@@ -20,6 +20,12 @@ describe("google sheet config", () => {
       "1AbC-def_1234567890xyz",
     );
     assert.equal(parseSpreadsheetId("  1AbC-def_1234567890xyz  "), "1AbC-def_1234567890xyz");
+    assert.equal(
+      parseSpreadsheetId(
+        "https://docs.google.com/spreadsheets/d/17ROu71s6CSLXd5zWNpH1I1sSsdjF4XWhJFcT9z58byg/edit?usp=sharing",
+      ),
+      "17ROu71s6CSLXd5zWNpH1I1sSsdjF4XWhJFcT9z58byg",
+    );
     assert.equal(parseSpreadsheetId("https://example.com/not-a-sheet"), undefined);
     assert.equal(parseSpreadsheetId(""), undefined);
   });
@@ -88,10 +94,22 @@ describe("google sheet config", () => {
           throw new Error("-----BEGIN PRIVATE KEY-----\nSECRET\n-----END PRIVATE KEY-----");
         },
       );
+      let calls = 0;
+      await recordProposalSend(
+        { customerName: "James Davis", id: ID, preparedBy: "Tony" },
+        {
+          GOOGLE_SHEET_URL:
+            "https://docs.google.com/spreadsheets/d/17ROu71s6CSLXd5zWNpH1I1sSsdjF4XWhJFcT9z58byg/edit?usp=sharing",
+        },
+        async () => {
+          calls += 1;
+        },
+      );
+      assert.equal(calls, 0);
+      assert.equal(errors.length, 1);
     } finally {
       console.error = original;
     }
-    assert.equal(errors.length, 1);
     assert.match(errors[0] ?? "", /sheet log failed/);
     assert.doesNotMatch(errors[0] ?? "", /SECRET/);
   });
