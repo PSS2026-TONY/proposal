@@ -88,21 +88,21 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
           <div className="rounded-card border border-line p-3">
             <h3 className="font-display text-base font-semibold">System components</h3>
             <dl className="mt-1">
-              <SpecRow label="Solar modules" qty={`(${draft.moduleCount})`} detail={draft.moduleModel} />
-              <SpecRow label="Inverters" qty={`(${draft.inverterCount})`} detail={equipmentDetail(draft.inverterModel)} />
-              <SpecRow
-                label="Batteries"
-                qty={`(${draft.batteryModel ? draft.batteryCount || 1 : 0})`}
-                detail={draft.batteryModel || "None"}
-              />
-              {isFranklinBattery(draft.batteryModel ?? "") && draft.generatorSmartModule && (
+              {draft.moduleCount > 0 && (
+                <SpecRow label="Solar modules" qty={`(${draft.moduleCount})`} detail={draft.moduleModel} />
+              )}
+              {draft.inverterCount > 0 && (
+                <SpecRow label="Inverters" qty={`(${draft.inverterCount})`} detail={equipmentDetail(draft.inverterModel)} />
+              )}
+              {(draft.batteryCount ?? 0) > 0 && (
+                <SpecRow label="Batteries" qty={`(${draft.batteryCount})`} detail={draft.batteryModel} />
+              )}
+              {isFranklinBattery(draft.batteryModel ?? "") && draft.generatorSmartModule && (draft.batteryCount ?? 0) > 0 && (
                 <SpecRow label="Generator module" qty="(1)" detail="Generator Smart Module" />
               )}
-              <SpecRow
-                label="EV chargers"
-                qty={`(${draft.evChargerModel ? draft.evChargerCount || 1 : 0})`}
-                detail={draft.evChargerModel || "None"}
-              />
+              {(draft.evChargerCount ?? 0) > 0 && (
+                <SpecRow label="EV chargers" qty={`(${draft.evChargerCount})`} detail={draft.evChargerModel} />
+              )}
               <SpecRow label="System size" qty="" detail={`${draft.systemKw.toFixed(3)} DC kW`} />
               <SpecRow label="Year one production" qty="" detail={`${draft.yearOneKwh.toLocaleString()} kWh`} />
             </dl>
