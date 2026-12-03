@@ -284,7 +284,7 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
             <p className="mt-2 text-sm text-muted">
               $0 for 6 months, then {money(payment)}/mo · {BATTERY_APR.toFixed(2)}% · {formatYears(draft.termYears)} years
             </p>
-            <div className="mt-4 grid max-w-md gap-2">
+            <div className="number-tiles">
               <Stat label="First 6 months" value={money(0)} />
               <Stat label="Monthly payment starting month 7" value={money(payment)} />
             </div>
@@ -409,16 +409,14 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
     if (math.paybackYears != null && math.paybackYears >= 0) {
       tiles.push({ label: "Payback", value: `${math.paybackYears.toFixed(1)} years` });
     }
-  } else if (product === "ownership") {
-    tiles.push({ label: "First 6 months", value: money(0) });
-    tiles.push({ label: "Monthly payment starting month 7", value: money(math.payment) });
-    pushSavings("Year 1 monthly savings", math.monthlySavings);
-    pushSavings("25-year savings", math.lifetimeSavings, 0);
   } else {
-    tiles.push({ label: "First 2 months", value: money(0) });
-    tiles.push({ label: "Monthly payment starting month 3", value: money(math.payment) });
-    pushSavings("Year 1 monthly savings", math.monthlySavings);
-    pushSavings("25-year savings", math.lifetimeSavings, 0);
+    const utility = draft.monthlyBill || 0;
+    const srec = draft.monthlyRec || 0;
+    const net = utility - math.payment + srec;
+    tiles.push({ label: "Avg monthly utility", value: money(utility) });
+    tiles.push({ label: "Loan payment", value: money(math.payment) });
+    tiles.push({ label: "Monthly SREC", value: money(srec) });
+    tiles.push({ label: "Net vs utility", value: money(net) });
   }
   const detail =
     product === "cash"
@@ -427,7 +425,7 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
         ? `$0 for 6 months, then ${money(math.payment)}/mo · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`
         : `$0 for 2 months, then ${money(math.payment)}/mo from month 3 after PTO · ${draft.apr.toFixed(2)}% · ${formatYears(draft.termYears)} years`;
   return (
-    <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
+    <section className="proposal-sheet finance-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
       <p className="text-xs font-semibold tracking-widest text-accent uppercase">The numbers</p>
       <h2 className="font-display mt-1 text-3xl font-semibold leading-tight">{productTitle(product)}</h2>
       <p className="mt-4 font-display text-4xl font-semibold text-accent">{money(price)}</p>
@@ -435,11 +433,17 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
         {product === "propel" ? "Prepaid ESA amount" : "Solution price"}
       </p>
       <p className="mt-2 max-w-xl text-sm leading-snug text-muted">{detail}</p>
-      <div className="mt-4 grid max-w-md gap-2">
+      <div className="number-tiles">
         {tiles.map((tile) => (
           <Stat key={tile.label} label={tile.label} value={tile.value} />
         ))}
       </div>
+      {product !== "cash" ? (
+        <p className="mx-auto mt-2 max-w-xl text-center text-xs text-muted">
+          Net vs utility is the average monthly bill minus the loan payment, plus the monthly SREC.
+          {product === "ownership" ? " The loan payment starts in month 7." : " The loan payment starts in month 3 from PTO."}
+        </p>
+      ) : null}
       {product === "cash" ? (
         <p className="mt-5 max-w-xl text-sm">
           Over the next 25 years, you would pay{" "}
@@ -609,9 +613,9 @@ function niceAxisMax(value: number): number {
 
 function Stat({ label, value }: { label: string; value: string }) {
   return (
-    <div className="rounded-card bg-panel px-4 py-3 text-panel-fg">
-      <p className="font-display text-2xl font-semibold text-accent">{value}</p>
-      <p className="text-xs text-panel-muted">{label}</p>
+    <div className="number-tile">
+      <p className="font-display text-xl font-semibold text-accent">{value}</p>
+      <p className="text-[11px] leading-tight text-panel-muted">{label}</p>
     </div>
   );
 }
