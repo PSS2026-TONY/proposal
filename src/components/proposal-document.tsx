@@ -405,6 +405,7 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
   const math = computeFor(draft, product);
   const price = optionContractPrice(draft, product);
   const tiles: { label: string; value: string }[] = [];
+  let showNet = false;
   const pushSavings = (label: string, value: number, digits = 2) => {
     if (!Number.isFinite(value) || value < 0) return;
     tiles.push({ label, value: money(value, digits) });
@@ -423,7 +424,10 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
     tiles.push({ label: "Avg monthly utility", value: money(utility) });
     tiles.push({ label: "Loan payment", value: money(math.payment) });
     tiles.push({ label: "Monthly SREC", value: money(srec) });
-    tiles.push({ label: "Net vs utility", value: money(net) });
+    if (net > 0) {
+      showNet = true;
+      tiles.push({ label: "Net vs utility", value: money(net) });
+    }
   }
   const detail =
     product === "cash"
@@ -447,7 +451,7 @@ function FinancePage({ draft, product }: { draft: ProposalDraft; product: Produc
       </div>
       {product !== "cash" ? (
         <p className="mx-auto mt-2 max-w-xl text-center text-xs text-muted">
-          Net vs utility is the average monthly bill minus the loan payment, plus the monthly SREC.
+          {showNet ? "Net vs utility is the average monthly bill minus the loan payment, plus the monthly SREC." : null}
           {product === "ownership" ? " The loan payment starts in month 7." : " The loan payment starts in month 3 from PTO."}
         </p>
       ) : null}
