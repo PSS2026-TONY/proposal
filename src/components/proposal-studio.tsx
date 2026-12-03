@@ -908,7 +908,12 @@ export function ProposalStudio() {
                   ))}
                 </div>
                 <Num label="APR (%)" value={draft.apr} onChange={(apr) => patch({ apr, paymentOverride: "" })} step="0.01" />
-                <Num label="Term (years)" value={draft.termYears} onChange={(termYears) => patch({ termYears })} step="0.5" />
+                {financeOffers(draft).ownership ? (
+                  <p className="text-xs text-muted">Credit Human is a 20-year loan.</p>
+                ) : null}
+                {financeOffers(draft).propel ? (
+                  <Num label="Propel term (years)" value={draft.termYears} onChange={(termYears) => patch({ termYears })} step="0.5" />
+                ) : null}
                 <Field
                   label="Manual monthly payment (optional)"
                   value={draft.paymentOverride}
