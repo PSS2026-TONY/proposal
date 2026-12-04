@@ -16,6 +16,7 @@ import {
   type ProposalLocations,
 } from "@/lib/proposal-blob-paths";
 import {
+  isProposalId,
   newProposalId,
   parseStoredProposal,
   snapshotFromDraft,
@@ -23,6 +24,7 @@ import {
   type RoofPayload,
   type StoredProposal,
 } from "@/lib/proposal-snapshot";
+import { decideShareWrite } from "@/lib/proposal-share-id";
 import type { ProposalDraft } from "@/lib/proposal-model";
 
 export type { BlobAccessMode as BlobAccess };
@@ -49,12 +51,16 @@ export function proposalRoofPath(id: string): string {
   return legacyProposalLocations(id).roofPath;
 }
 
-export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredProposal> {
+export async function saveProposalBlobs(
+  draft: ProposalDraft,
+  requestedId?: string | null,
+): Promise<StoredProposal> {
   if (!blobConfigured(process.env)) throw new Error(NOT_CONNECTED);
-  const id = newProposalId();
+  const reuseId = await reusableShareId(draft, requestedId ?? null);
+  const id = reuseId ?? newProposalId();
   const { stored, roof } = snapshotFromDraft(draft, id);
   try {
-    await withBlobAccess(process.env, (access) => writeProposal(stored, roof, access));
+    await withBlobAccess(process.env, (access) => writeProposal(stored, roof, access, reuseId !== null));
   } catch (error) {
     throw blobWriteError(error);
   }
@@ -63,8 +69,27 @@ export async function saveProposalBlobs(draft: ProposalDraft): Promise<StoredPro
     customerName: stored.proposal.clientName,
     id: stored.id,
     preparedBy: stored.proposal.preparedBy,
+    action: "link-only",
   });
   return stored;
+}
+
+/**
+ * A caller may ask to reuse a share id. That request is honored only when
+ * the stored proposal is the same customer. A different name, email, address,
+ * or Solar Nexus id is ignored, a new id is minted, and the other customer's
+ * proposal and by-id pointer are not written.
+ */
+async function reusableShareId(draft: ProposalDraft, requestedId: string | null): Promise<string | null> {
+  if (!requestedId || !isProposalId(requestedId)) return null;
+  const existing = await readStoredProposal(requestedId);
+  if (existing.status !== "ok") return null;
+  const decision = decideShareWrite({
+    requestedId,
+    next: draft,
+    existing: existing.draft,
+  });
+  return decision.action === "reuse" ? requestedId : null;
 }
 
 export async function readStoredProposal(id: string): Promise<PublicProposalResult> {
@@ -107,6 +132,7 @@ async function writeProposal(
   stored: StoredProposal,
   roof: RoofPayload | null,
   access: BlobAccessMode,
+  allowOverwrite: boolean,
 ): Promise<void> {
   const locations = proposalLocations(stored.proposal.clientName, stored.id);
   const options = blobRequestOptions(access, process.env);
@@ -115,20 +141,20 @@ async function writeProposal(
       ...options,
       contentType: roof.contentType,
       addRandomSuffix: false,
-      allowOverwrite: false,
+      allowOverwrite,
     });
   }
   await put(locations.jsonPath, JSON.stringify({ ...stored, access }), {
     ...options,
     contentType: "application/json",
     addRandomSuffix: false,
-    allowOverwrite: false,
+    allowOverwrite,
   });
   await put(proposalPointerPath(stored.id), JSON.stringify(locations), {
     ...options,
     contentType: "application/json",
     addRandomSuffix: false,
-    allowOverwrite: false,
+    allowOverwrite,
   });
 }
 

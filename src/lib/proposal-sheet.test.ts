@@ -3,11 +3,15 @@ import assert from "node:assert/strict";
 import {
   formatSheetDate,
   parseServiceAccountKey,
+  parseSheetLinkColumn,
   parseSpreadsheetId,
+  planSheetWrite,
   proposalSheetRow,
   publicProposalLink,
   recordProposalSend,
   sheetAppendRange,
+  sheetLinkColumnRange,
+  sheetStatusRange,
 } from "./proposal-sheet.ts";
 
 const ID = "abcdefghijklmnopqrstuv";
@@ -59,12 +63,45 @@ describe("google sheet config", () => {
       publicProposalLink(ID),
       formatSheetDate(new Date("2026-12-03T15:30:00.000Z")),
       "Tony Lostracco",
+      "link only",
     ]);
     assert.equal(row[1], `https://proposals.publicservicesolutions.com/p/${ID}`);
     assert.match(row[2] ?? "", /^2026-12-03T15:30:00.000Z /);
     assert.match(row[2] ?? "", /ET|EST|EDT/);
     assert.equal(sheetAppendRange(undefined), "A1");
     assert.equal(sheetAppendRange(" Sends "), "'Sends'!A1");
+    assert.equal(sheetLinkColumnRange("Sends"), "'Sends'!B:B");
+    assert.equal(sheetStatusRange(undefined, 2), "E2");
+    assert.equal(sheetStatusRange("O'Brien", 4), "'O''Brien'!E4");
+  });
+
+  it("keeps one row per share id when Send is followed by Send email", () => {
+    const link = publicProposalLink(ID);
+    const column = parseSheetLinkColumn({
+      range: "Sheet1!B1:B2",
+      values: [["Public link"], [link]],
+    });
+    assert.equal(column.startRow, 1);
+    const first = planSheetWrite({ links: [], startRow: 1 }, { customerName: "Mike Emmons", id: ID, preparedBy: "Andrew" });
+    assert.equal(first.type, "append");
+    if (first.type === "append") assert.equal(first.row[4], "link only");
+    const again = planSheetWrite(column, { customerName: "Mike Emmons", id: ID, preparedBy: "Andrew" });
+    assert.equal(again.type, "skip");
+    const emailed = planSheetWrite(column, {
+      customerName: "Someone Else",
+      id: ID,
+      preparedBy: "Andrew",
+      action: "emailed",
+    });
+    assert.deepEqual(emailed, { type: "update", rowNumber: 2, status: "emailed" });
+    const missed = planSheetWrite({ links: ["Public link"], startRow: 1 }, {
+      customerName: "Mike Emmons",
+      id: ID,
+      preparedBy: "Andrew",
+      action: "emailed",
+    });
+    assert.equal(missed.type, "append");
+    if (missed.type === "append") assert.equal(missed.row[4], "emailed");
   });
 
   it("does not throw when the sheet append fails or the env is missing", async () => {

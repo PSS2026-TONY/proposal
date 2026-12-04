@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { emailPreviewAllowed, renderProposalEmail } from "@/lib/proposal-email";
+import { requestedShareId } from "@/lib/proposal-share-id";
 import { isProposalId, parseProposalDraft, parseSendProposalEmail } from "@/lib/proposal-snapshot";
 import type { ProposalDraft } from "@/lib/proposal-model";
 
@@ -18,13 +19,16 @@ export type PublicProposalResponse =
 export type SendEmailResponse = { sent: boolean; notice?: string };
 
 export const publishProposal = createServerFn({ method: "POST" })
-  .validator((input: unknown) => parseProposalDraft(input))
+  .validator((input: unknown) => ({
+    draft: parseProposalDraft(input),
+    shareId: requestedShareId(input),
+  }))
   .handler(async ({ data }): Promise<PublishResult> => {
     const { assertSameSiteRequest } = await import("@/lib/auth/isolation.server");
     assertSameSiteRequest();
     const { saveProposalBlobs } = await import("@/lib/proposal-blob.server");
     const { currentShareContext, proposalPageUrl } = await import("@/lib/proposal-mail.server");
-    const stored = await saveProposalBlobs(data);
+    const stored = await saveProposalBlobs(data.draft, data.shareId);
     const links = currentShareContext();
     return {
       id: stored.id,

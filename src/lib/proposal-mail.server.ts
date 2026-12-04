@@ -8,6 +8,7 @@ import {
   resolvePublicProposalBaseUrl,
   runEmailDelivery,
 } from "@/lib/proposal-email";
+import { emailMatchesStoredProposal } from "@/lib/proposal-share-id";
 import type { SendProposalEmailInput } from "@/lib/proposal-snapshot";
 
 export type ShareContext = {
@@ -44,8 +45,10 @@ export async function deliverProposalEmail(
   input: SendProposalEmailInput,
   links: ShareContext,
 ): Promise<{ sent: boolean; notice?: string }> {
+  const confirmed = await confirmEmailCustomer(input);
+  if (confirmed.blocked) return { sent: false, notice: confirmed.notice };
   const html = renderProposalEmail({
-    customerName: input.customerName,
+    customerName: confirmed.customerName,
     preparerNote: input.preparerNote,
     proposalUrl: proposalPageUrl(links.assetBaseUrl, input.id),
     calendlyUrl: links.calendlyUrl,
@@ -69,19 +72,39 @@ export async function deliverProposalEmail(
       },
     });
     if (!decision.sent) return { sent: false, notice: decision.notice };
-    return { sent: true };
   } catch (error) {
     const message = error instanceof Error ? error.message : "";
     if (/api[_ ]?key|re_[A-Za-z0-9]/i.test(message)) {
       throw new Error("Email could not be sent.");
     }
     throw new Error(message.slice(0, 200) || "Email could not be sent.");
-  } finally {
-    const { logProposalSend } = await import("@/lib/proposal-sheet.server");
-    await logProposalSend({
-      customerName: input.customerName,
-      id: input.id,
-      preparedBy: input.preparedBy,
-    });
   }
+  const { logProposalSend } = await import("@/lib/proposal-sheet.server");
+  await logProposalSend({
+    customerName: confirmed.customerName,
+    id: input.id,
+    preparedBy: input.preparedBy,
+    action: "emailed",
+  });
+  return { sent: true };
+}
+
+async function confirmEmailCustomer(
+  input: SendProposalEmailInput,
+): Promise<{ blocked: false; customerName: string } | { blocked: true; notice: string }> {
+  const { readStoredProposal } = await import("@/lib/proposal-blob.server");
+  const stored = await readStoredProposal(input.id);
+  if (stored.status === "missing") {
+    return { blocked: true, notice: "This proposal link could not be confirmed. Press Send again." };
+  }
+  if (stored.status === "ok") {
+    if (!emailMatchesStoredProposal(stored.draft, input)) {
+      return {
+        blocked: true,
+        notice: `This link belongs to ${stored.draft.clientName}. Close this window and press Send to create a new link.`,
+      };
+    }
+    return { blocked: false, customerName: stored.draft.clientName };
+  }
+  return { blocked: false, customerName: input.customerName };
 }

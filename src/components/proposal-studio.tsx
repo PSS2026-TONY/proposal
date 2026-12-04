@@ -211,7 +211,7 @@ export function ProposalStudio() {
     setPublishing(true);
     setStatus("Saving the proposal link…");
     try {
-      const result = await publishProposal({ data: draft });
+      const result = await publishProposal({ data: { ...draft, shareId: null } });
       setComposer({
         result,
         customerName: draft.clientName,
@@ -263,6 +263,7 @@ export function ProposalStudio() {
                 onClick={() => {
                   setDraft(syncEquipment(blankDraft()));
                   setPage("intake");
+                  setComposer(null);
                   setStatus("New proposal. Drop a fresh Aurora export.");
                 }}
                 className="rounded-lg border border-white/15 px-3 py-2 text-sm"

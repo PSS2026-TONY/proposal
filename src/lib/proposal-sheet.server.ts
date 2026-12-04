@@ -1,9 +1,15 @@
 import { importPKCS8, SignJWT } from "jose";
 import {
   SHEETS_SCOPE,
+  parseSheetLinkColumn,
+  planSheetWrite,
   recordProposalSend,
+  sheetAppendRange,
+  sheetLinkColumnRange,
+  sheetStatusRange,
   type ProposalSheetEntry,
   type ServiceAccountKey,
+  type SheetWriterArgs,
 } from "@/lib/proposal-sheet";
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -11,29 +17,65 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 let cachedToken: { email: string; token: string; expiresAt: number } | null = null;
 
 export async function logProposalSend(entry: ProposalSheetEntry): Promise<void> {
-  await recordProposalSend(entry, process.env, appendProposalRow);
+  await recordProposalSend(entry, process.env, writeProposalRow);
 }
 
-async function appendProposalRow(args: {
-  spreadsheetId: string;
-  range: string;
-  account: ServiceAccountKey;
-  row: string[];
-}): Promise<void> {
+async function writeProposalRow(args: SheetWriterArgs): Promise<void> {
   const token = await accessToken(args.account);
-  const endpoint = `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(args.spreadsheetId)}/values/${encodeURIComponent(args.range)}:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS`;
-  const response = await fetch(endpoint, {
-    method: "POST",
+  const listed = await sheetsRequest(
+    valuesUrl(args.spreadsheetId, sheetLinkColumnRange(args.tab), ""),
+    token,
+    "GET",
+  );
+  const plan = planSheetWrite(parseSheetLinkColumn(listed), args.entry);
+  if (plan.type === "skip") return;
+  if (plan.type === "append") {
+    await sheetsRequest(
+      valuesUrl(
+        args.spreadsheetId,
+        sheetAppendRange(args.tab),
+        ":append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS",
+      ),
+      token,
+      "POST",
+      { values: [plan.row] },
+    );
+    return;
+  }
+  await sheetsRequest(
+    valuesUrl(
+      args.spreadsheetId,
+      sheetStatusRange(args.tab, plan.rowNumber),
+      "?valueInputOption=USER_ENTERED",
+    ),
+    token,
+    "PUT",
+    { values: [[plan.status]] },
+  );
+}
+
+async function sheetsRequest(
+  url: string,
+  token: string,
+  method: "GET" | "POST" | "PUT",
+  body?: unknown,
+): Promise<unknown> {
+  const response = await fetch(url, {
+    method,
     headers: {
       authorization: `Bearer ${token}`,
-      "content-type": "application/json",
+      ...(body ? { "content-type": "application/json" } : {}),
     },
-    body: JSON.stringify({ values: [args.row] }),
+    body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(4_000),
   });
-  if (!response.ok) {
-    throw new Error(`Sheets append failed (${response.status})`);
-  }
+  if (!response.ok) throw new Error(`Sheets request failed (${response.status})`);
+  if (method === "GET") return response.json();
+  return undefined;
+}
+
+function valuesUrl(spreadsheetId: string, range: string, suffix: string): string {
+  return `https://sheets.googleapis.com/v4/spreadsheets/${encodeURIComponent(spreadsheetId)}/values/${encodeURIComponent(range)}${suffix}`;
 }
 
 async function accessToken(account: ServiceAccountKey): Promise<string> {

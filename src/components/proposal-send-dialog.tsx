@@ -1,6 +1,7 @@
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { NOTHING_SENT_NOTICE, renderProposalEmail } from "@/lib/proposal-email";
 import { sendProposalEmail, type PublishResult } from "@/lib/proposal-share.functions";
+import { emailMatchesStoredProposal } from "@/lib/proposal-share-id";
 
 export function ProposalSendDialog({
   result,
@@ -80,6 +81,18 @@ export function ProposalSendDialog({
   }, []);
 
   async function onSend() {
+    if (
+      !emailMatchesStoredProposal(
+        { clientName: initialName, clientEmail: initialEmail },
+        { customerName, customerEmail },
+      )
+    ) {
+      const owner = initialName.trim() || "the saved customer";
+      setNotice(
+        `This link belongs to ${owner}. Close this window and press Send to create a new link.`,
+      );
+      return;
+    }
     setSending(true);
     try {
       const response = await sendProposalEmail({
