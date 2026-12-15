@@ -1,6 +1,7 @@
 import {
   BATTERY_BRANDS,
   batteryCountFor,
+  batteryOfferTotal,
   displayModel,
   money,
   optionContractPrice,
@@ -29,8 +30,6 @@ export type ContractOptions = {
   deposit: number;
   installationPayment: number;
   inspectionPayment: number;
-  /** Share of the battery dollars due at Battery Materials. The rest is due at Battery Installation. */
-  batteryMaterialsShare: number;
 };
 
 export type MilestoneRow = { event: string; description: string; amount: number };
@@ -54,6 +53,8 @@ export type ContractPlan = {
   roofModule: RoofModule | null;
   /** Internal notes for the person generating the contract. Never printed. */
   notes: string[];
+  /** Visible internal warnings, for example a clamped Materials amount. Never printed. */
+  warnings: string[];
 };
 
 export type ContractResult = { ok: true; plan: ContractPlan } | { ok: false; errors: string[] };
@@ -67,8 +68,8 @@ export const MILESTONE_DEFAULTS: Record<ContractState, { deposit: number; instal
   PA: { deposit: 500, installationPayment: 2000, inspectionPayment: 500 },
 };
 
-/** Documented default: half the battery dollars at Battery Materials, half at Battery Installation. */
-export const BATTERY_MATERIALS_SHARE_DEFAULT = 0.5;
+/** Battery Installation Payment is always this flat amount (Tony, Dec 15, 2026). */
+export const BATTERY_INSTALLATION_FLAT = 2000;
 
 export const CONTRACT_BATTERY_COUNTS = [1, 2, 3] as const;
 
@@ -133,7 +134,6 @@ export function defaultContractOptions(draft: ProposalDraft): ContractOptions {
     batteryCount: first ? Math.min(3, batteryCountFor(first.brand, first.offer)) : 1,
     roof: proposalIncludesRoof(draft),
     ...milestones,
-    batteryMaterialsShare: BATTERY_MATERIALS_SHARE_DEFAULT,
   };
 }
 
@@ -142,8 +142,7 @@ export function contractBatteryDollars(draft: ProposalDraft, brandId: BatteryBra
   const brand = BATTERY_BRANDS.find((item) => item.id === brandId);
   const offer = draft.batteryOffers?.[brandId];
   if (!brand || !offer) return 0;
-  const offerCount = batteryCountFor(brand, offer);
-  const base = count === offerCount ? offer.price || 0 : ((offer.price || 0) / offerCount) * count;
+  const base = batteryOfferTotal(brand, offer, count);
   let addOn = 0;
   if (brandId === "franklin" && draft.generatorSmartModule) addOn += draft.generatorSmartModulePrice || 0;
   if (brandId === "tesla" && draft.teslaExpansionPack) addOn += draft.teslaExpansionPackPrice || 0;
@@ -289,14 +288,32 @@ export function planContract(draft: ProposalDraft, options: ContractOptions): Co
   }
 
   const solarDollars = optionContractPrice(draft, "cash");
+  const total = round2(solarDollars + batteryDollars + roofDollars);
   const deposit = round2(options.deposit);
   const installation = round2(options.installationPayment);
   const inspection = round2(options.inspectionPayment);
   for (const [label, value] of [["Deposit", deposit], ["Installation payment", installation], ["Inspection payment", inspection]] as const) {
     if (!Number.isFinite(value) || value < 0) errors.push(label + " must be zero or more.");
   }
-  const materials = round2(solarDollars - deposit - installation - inspection);
-  if (!(materials > 0)) errors.push("The solar Materials Payment comes out at " + money(materials) + ". Lower the deposit, installation or inspection amounts.");
+  const warnings: string[] = [];
+  const batteryOn = Boolean(options.batteryBrand) && batteryDollars > 0;
+  const roofOn = options.roof && roofDollars > 0;
+  // Assumption: Battery Materials = battery price - the flat $2,000 installation, so the full battery price is collected.
+  const batteryInstallation = batteryOn ? BATTERY_INSTALLATION_FLAT : 0;
+  let batteryMaterials = batteryOn ? round2(batteryDollars - BATTERY_INSTALLATION_FLAT) : 0;
+  if (batteryOn && batteryMaterials < 0) {
+    warnings.push("The battery price " + money(batteryDollars) + " is under the flat " + money(BATTERY_INSTALLATION_FLAT) + " Battery Installation Payment, so Battery Materials is $0.00 and Materials is reduced by " + money(-batteryMaterials) + ".");
+    batteryMaterials = 0;
+  }
+  const roofCompletion = roofOn ? roofDollars : 0;
+  // Materials = TOTAL PRICE - deposit - installation - inspection - battery materials - battery installation - roof completion.
+  let materials = round2(total - deposit - installation - inspection - batteryMaterials - batteryInstallation - roofCompletion);
+  if (materials < 0) {
+    warnings.push("The Materials Payment would be " + money(materials) + ", so it is set to $0.00 and the page 9 rows will not add up to TOTAL PRICE. Lower the deposit, installation or inspection amounts.");
+    materials = 0;
+  } else if (materials === 0) {
+    warnings.push("The Materials Payment is $0.00.");
+  }
 
   const milestones: MilestoneRow[] = [
     { ...SOLAR_ROWS.deposit, amount: deposit },
@@ -304,17 +321,16 @@ export function planContract(draft: ProposalDraft, options: ContractOptions): Co
     { ...SOLAR_ROWS.installation, amount: installation },
     { ...SOLAR_ROWS.inspection, amount: inspection },
   ];
-  if (options.batteryBrand && batteryDollars > 0) {
-    const share = Number.isFinite(options.batteryMaterialsShare) ? Math.min(1, Math.max(0, options.batteryMaterialsShare)) : BATTERY_MATERIALS_SHARE_DEFAULT;
-    const batteryMaterials = round2(batteryDollars * share);
+  if (batteryOn) {
     milestones.push({ ...EXTRA_ROWS.batteryMaterials, amount: batteryMaterials });
-    milestones.push({ ...EXTRA_ROWS.batteryInstallation, amount: round2(batteryDollars - batteryMaterials) });
+    milestones.push({ ...EXTRA_ROWS.batteryInstallation, amount: batteryInstallation });
   }
-  if (options.roof && roofDollars > 0) milestones.push({ ...EXTRA_ROWS.roofCompletion, amount: roofDollars });
+  if (roofOn) milestones.push({ ...EXTRA_ROWS.roofCompletion, amount: roofCompletion });
 
-  const total = round2(solarDollars + batteryDollars + roofDollars);
   const sum = round2(milestones.reduce((acc, row) => acc + row.amount, 0));
-  if (Math.abs(sum - total) > 0.005) errors.push("Milestones add up to " + money(sum) + " but the contract total is " + money(total) + ".");
+  if (Math.abs(sum - total) > 0.005) {
+    warnings.push("Page 9 rows add up to " + money(sum) + " but TOTAL PRICE is " + money(total) + ".");
+  }
 
   const { street, cityLine } = splitAddress(draft.address, state, draft.zip);
   const fields: Record<string, string> = {
@@ -347,6 +363,6 @@ export function planContract(draft: ProposalDraft, options: ContractOptions): Co
   if (errors.length > 0 || (state !== "NJ" && state !== "PA")) return { ok: false, errors };
   return {
     ok: true,
-    plan: { state, fields, milestones, solarDollars, batteryDollars, roofDollars, total, roofModule, notes },
+    plan: { state, fields, milestones, solarDollars, batteryDollars, roofDollars, total, roofModule, notes, warnings },
   };
 }

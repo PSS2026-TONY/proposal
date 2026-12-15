@@ -38,8 +38,25 @@ export type BatteryOffer = {
   selected: boolean;
   count: number;
   capacityKwh: number;
+  /** First battery price. */
   price: number;
+  /** Each additional battery price. Absent on drafts saved before Dec 15, 2026; then the default applies. */
+  additionalPrice?: number;
 };
+
+/** Default price for each battery after the first (Tony, Dec 15, 2026). */
+export const BATTERY_ADDITIONAL_PRICE = 10000;
+
+export function batteryAdditionalPrice(offer: Pick<BatteryOffer, "additionalPrice">): number {
+  const value = offer.additionalPrice;
+  return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : BATTERY_ADDITIONAL_PRICE;
+}
+
+/** First battery price + each additional battery price x (count - 1). Contract pricing only. */
+export function batteryOfferTotal(brand: (typeof BATTERY_BRANDS)[number], offer: BatteryOffer, count = batteryCountFor(brand, offer)): number {
+  const n = Math.max(1, Math.round(count));
+  return Math.round(((offer.price || 0) + batteryAdditionalPrice(offer) * (n - 1)) * 100) / 100;
+}
 
 export type BatteryOffers = Record<BatteryBrandId, BatteryOffer>;
 
@@ -74,9 +91,9 @@ export function batterySized(brand: (typeof BATTERY_BRANDS)[number], count: numb
 
 export function emptyBatteryOffers(): BatteryOffers {
   return {
-    franklin: { selected: false, ...batterySized(BATTERY_BRANDS[0], 1) },
-    tesla: { selected: false, ...batterySized(BATTERY_BRANDS[1], 1) },
-    enphase: { selected: false, ...batterySized(BATTERY_BRANDS[2], 1) },
+    franklin: { selected: false, ...batterySized(BATTERY_BRANDS[0], 1), additionalPrice: BATTERY_ADDITIONAL_PRICE },
+    tesla: { selected: false, ...batterySized(BATTERY_BRANDS[1], 1), additionalPrice: BATTERY_ADDITIONAL_PRICE },
+    enphase: { selected: false, ...batterySized(BATTERY_BRANDS[2], 1), additionalPrice: BATTERY_ADDITIONAL_PRICE },
   };
 }
 

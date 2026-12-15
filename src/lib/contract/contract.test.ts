@@ -49,7 +49,7 @@ export const SAMPLES: { name: string; draft: ProposalDraft; options?: Partial<Co
       includeBattery: true,
       batteryOffers: {
         franklin: { selected: false, count: 1, capacityKwh: 15, price: BATTERY_EACH_PRICE },
-        tesla: { selected: true, count: 2, capacityKwh: 27, price: 2 * BATTERY_EACH_PRICE },
+        tesla: { selected: true, count: 2, capacityKwh: 27, price: BATTERY_EACH_PRICE, additionalPrice: 10000 },
         enphase: { selected: false, count: 1, capacityKwh: 10, price: BATTERY_EACH_PRICE },
       },
       includeRoof: true,
@@ -111,17 +111,23 @@ test("battery and roof go into the total and rows 5 to 7, with no double count",
   assert.equal(result.ok, true, result.ok ? "" : result.errors.join("; "));
   if (!result.ok) return;
   const roof = quoteRoof(sample.draft).total;
-  assert.equal(result.plan.batteryDollars, 27554);
+  assert.equal(result.plan.batteryDollars, 23777);
   assert.equal(result.plan.roofDollars, roof);
-  assert.equal(result.plan.total, Math.round((27402.2 + 27554 + roof) * 100) / 100);
+  assert.equal(result.plan.total, Math.round((27402.2 + 23777 + roof) * 100) / 100);
   assert.equal(result.plan.milestones[1].amount, 22902.2);
   assert.deepEqual(result.plan.milestones.slice(4).map((row) => row.event), [
     "Battery Materials Payment",
     "Battery Installation Payment",
     "Roof Completion Payment",
   ]);
-  assert.equal(result.plan.fields.Text17, "$ 13,777.00");
-  assert.equal(result.plan.fields.Text18, "$ 13,777.00");
+  assert.deepEqual(result.plan.milestones.slice(4).map((row) => row.amount), [
+    21777,
+    2000,
+    roof,
+  ]);
+  assert.equal(result.plan.fields.Text17, "$ 21,777.00");
+  assert.equal(result.plan.fields.Text18, "$ 2,000.00");
+  assert.deepEqual(result.plan.warnings, []);
   assert.equal(result.plan.fields.Text43, "Due upon completion of roof installation");
   assert.equal(result.plan.fields.Text41, undefined, "battery description is a placeholder and stays blank");
   const bullets = result.plan.roofModule?.bullets.join("\n") ?? "";
@@ -177,4 +183,92 @@ test("renders filled PDFs; roof pages slide in after page 2", async () => {
     assert.equal(doc.getPageCount() > 10, result.plan.roofModule !== null);
     if (outDir) writeFileSync(outDir + "/" + sample.name + ".pdf", bytes);
   }
+});
+
+const sumRows = (rows: { amount: number }[]) => Math.round(rows.reduce((acc, row) => acc + row.amount, 0) * 100) / 100;
+
+test("page 9 rows add up to TOTAL PRICE in all three samples, NJ and PA", () => {
+  for (const sample of SAMPLES) {
+    const result = plan(sample);
+    assert.equal(result.ok, true, result.ok ? "" : result.errors.join("; "));
+    if (!result.ok) continue;
+    assert.equal(sumRows(result.plan.milestones), result.plan.total, sample.name);
+  }
+});
+
+test("battery installation is a flat 2000 for every brand and count; battery materials is the rest", () => {
+  for (const brand of ["tesla", "franklin", "enphase"] as const) {
+    for (const count of [1, 2, 3]) {
+      const base = SAMPLES[0].draft;
+      const offers = {
+        franklin: { selected: false, count: 1, capacityKwh: 15, price: BATTERY_EACH_PRICE },
+        tesla: { selected: false, count: 1, capacityKwh: 13.5, price: BATTERY_EACH_PRICE },
+        enphase: { selected: false, count: 1, capacityKwh: 10, price: BATTERY_EACH_PRICE },
+      };
+      offers[brand] = { ...offers[brand], selected: true, count, price: BATTERY_EACH_PRICE };
+      const draft = { ...base, includeBattery: true, batteryOffers: offers };
+      const result = planContract(draft, { ...defaultContractOptions(draft), batteryBrand: brand, batteryCount: count });
+      assert.equal(result.ok, true, result.ok ? "" : result.errors.join("; "));
+      if (!result.ok) continue;
+      const rows = result.plan.milestones;
+      const batteryTotal = BATTERY_EACH_PRICE + 10000 * (count - 1);
+      assert.equal(result.plan.batteryDollars, batteryTotal, brand + " x" + count);
+      assert.equal(rows[4].amount, batteryTotal - 2000);
+      assert.equal(rows[5].amount, 2000);
+      assert.equal(rows[1].amount, 22902.2);
+      assert.equal(sumRows(rows), result.plan.total);
+    }
+  }
+});
+
+test("negative Materials is clamped to 0 with a warning; battery under 2000 clamps battery materials", () => {
+  const draft = SAMPLES[0].draft;
+  const clamped = planContract(draft, { ...defaultContractOptions(draft), deposit: 30000 });
+  assert.equal(clamped.ok, true, clamped.ok ? "" : clamped.errors.join("; "));
+  if (clamped.ok) {
+    assert.equal(clamped.plan.milestones[1].amount, 0);
+    assert.ok(clamped.plan.warnings.some((w) => w.includes("set to $0.00")));
+  }
+  const small = SAMPLES[1];
+  const offers = { ...small.draft.batteryOffers! };
+  offers.tesla = { ...offers.tesla, price: 1500, additionalPrice: 0 };
+  const result = planContract({ ...small.draft, batteryOffers: offers }, { ...defaultContractOptions(small.draft), batteryCount: 2 });
+  assert.equal(result.ok, true, result.ok ? "" : result.errors.join("; "));
+  if (result.ok) {
+    assert.equal(result.plan.milestones[4].amount, 0);
+    assert.equal(result.plan.milestones[5].amount, 2000);
+    assert.ok(result.plan.warnings.some((w) => w.includes("under the flat")));
+    assert.equal(sumRows(result.plan.milestones), result.plan.total);
+  }
+});
+
+test("per-battery pricing: Tesla x1 13777, x2 23777, x3 33777; old offers without additionalPrice use 10000", () => {
+  const sample = SAMPLES[1];
+  const expected: Record<number, [number, number]> = { 1: [13777, 11777], 2: [23777, 21777], 3: [33777, 31777] };
+  for (const count of [1, 2, 3]) {
+    for (const legacy of [false, true]) {
+      const offers = { ...sample.draft.batteryOffers! };
+      offers.tesla = { selected: true, count, capacityKwh: 13.5 * count, price: BATTERY_EACH_PRICE, ...(legacy ? {} : { additionalPrice: 10000 }) };
+      const draft = { ...sample.draft, batteryOffers: offers };
+      const result = planContract(draft, { ...defaultContractOptions(draft), batteryCount: count });
+      assert.equal(result.ok, true, result.ok ? "" : result.errors.join("; "));
+      if (!result.ok) continue;
+      const [total, materials] = expected[count];
+      assert.equal(result.plan.batteryDollars, total);
+      assert.equal(result.plan.milestones[4].amount, materials);
+      assert.equal(result.plan.milestones[5].amount, 2000);
+      assert.equal(result.plan.total, Math.round((27402.2 + total + result.plan.roofDollars) * 100) / 100);
+      assert.equal(sumRows(result.plan.milestones), result.plan.total);
+    }
+  }
+});
+
+test("a custom additional battery price is used", () => {
+  const sample = SAMPLES[1];
+  const offers = { ...sample.draft.batteryOffers! };
+  offers.tesla = { ...offers.tesla, count: 3, additionalPrice: 9000 };
+  const draft = { ...sample.draft, batteryOffers: offers };
+  const result = planContract(draft, { ...defaultContractOptions(draft), batteryCount: 3 });
+  assert.equal(result.ok, true);
+  if (result.ok) assert.equal(result.plan.batteryDollars, 13777 + 18000);
 });
