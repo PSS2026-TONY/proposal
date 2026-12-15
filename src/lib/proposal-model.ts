@@ -1,3 +1,5 @@
+import type { RoofUpsells } from "./roof-upsells.ts";
+
 export type Product = "propel" | "ownership" | "cash";
 export type PriceMode = "total" | "perWatt";
 
@@ -148,6 +150,8 @@ export type ProposalDraft = {
   includeRoofDumpster: boolean;
   roofDumpsterPrice: number;
   batteryOffers: BatteryOffers;
+  /** Contract-only roof upsell toggles and prices. Absent on drafts saved before Dec 2026. */
+  roofUpsells?: RoofUpsells;
 };
 
 export const SAMPLE_DESIGN = "/sample-design.png";

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { ImagePlus, Printer, Save, Send, Trash2 } from "lucide-react";
 import { ProposalDocument } from "@/components/proposal-document";
 import { ProposalSendDialog } from "@/components/proposal-send-dialog";
+import { ContractPanel } from "@/components/contract-panel";
 import {
   ADDERS,
   BATTERIES,
@@ -48,6 +49,7 @@ import { lookupUtility } from "@/lib/utility-lookup";
 import { houseImage } from "@/lib/house-image";
 import { measureRoof } from "@/lib/roof-lookup";
 import { quoteRoof } from "@/lib/roof-quote";
+import { roofUpsellsFor, type RoofUpsells } from "@/lib/roof-upsells";
 import { applySolarNexusImport, parseSolarNexusProject, solarNexusStatus } from "@/lib/solar-nexus-xml";
 
 const RATES = [8.99, 9.99, 10.99];
@@ -102,6 +104,10 @@ export function ProposalStudio() {
 
   function patch(partial: Partial<ProposalDraft>) {
     setDraft((current) => withContractPrice({ ...current, ...partial }));
+  }
+
+  function patchRoofUpsells(partial: Partial<RoofUpsells>) {
+    setDraft((current) => ({ ...current, roofUpsells: { ...roofUpsellsFor(current), ...partial } }));
   }
 
   function patchEquipment(partial: Partial<ProposalDraft>) {
@@ -578,9 +584,14 @@ export function ProposalStudio() {
                 />
                 Include dumpster rental
               </label>
-              {draft.includeRoofDumpster !== false && (
-                <Num label="Dumpster ($)" value={draft.roofDumpsterPrice} step="1" onChange={(roofDumpsterPrice) => patch({ roofDumpsterPrice })} />
-              )}
+              <Num
+                label={draft.includeRoofDumpster !== false ? "Dumpster ($)" : "Dumpster credit if the customer orders it ($)"}
+                value={draft.roofDumpsterPrice}
+                step="1"
+                onChange={(roofDumpsterPrice) => patch({ roofDumpsterPrice })}
+                hint={draft.includeRoofDumpster !== false ? undefined : "Contract only. Not added to the roof total."}
+              />
+              <RoofUpsellFields upsells={roofUpsellsFor(draft)} onChange={patchRoofUpsells} />
               <p className="text-sm font-semibold">Roof total {money(quoteRoof(draft).total)}</p>
             </section>
           )}
@@ -957,6 +968,7 @@ export function ProposalStudio() {
             </ul>
           </section>
           <AgreementSnapshot draft={draft} />
+          <ContractPanel draft={draft} />
           <div className="lg:col-span-2">
             <button
               type="button"
@@ -978,6 +990,52 @@ export function ProposalStudio() {
           onClose={() => setComposer(null)}
         />
       ) : null}
+    </div>
+  );
+}
+
+/** Contract-only roof offers. Off means the sentence is left out of the contract. */
+function RoofUpsellFields({ upsells, onChange }: { upsells: RoofUpsells; onChange: (partial: Partial<RoofUpsells>) => void }) {
+  const rows: { key: keyof RoofUpsells; priceKey: keyof RoofUpsells; label: string; priceLabel: string; disabled?: boolean }[] = [
+    { key: "extraPlywood", priceKey: "plywoodExtraSheetPrice", label: "Extra plywood after 4 sheets", priceLabel: "Per extra sheet ($)" },
+    { key: "extraLayer", priceKey: "extraLayerPrice", label: "Extra tear-off layer", priceLabel: "Per extra layer ($)" },
+    { key: "velux", priceKey: "veluxPrice", label: "New Velux skylights", priceLabel: "Each installed ($)" },
+    { key: "gutters", priceKey: "gutterPricePerLf", label: "New gutters", priceLabel: "Per linear foot ($)" },
+    { key: "gutterGuards", priceKey: "gutterGuardPricePerLf", label: "Gutter guards", priceLabel: "Guards per linear foot ($)", disabled: !upsells.gutters },
+  ];
+  return (
+    <div className="space-y-2 rounded-lg border border-line p-3">
+      <p className="text-sm font-semibold">Contract roof upsells</p>
+      <p className="text-xs text-muted">Offers printed in the contract&apos;s roof section. They do not change the roof price.</p>
+      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        {rows.map((row) => (
+          <div key={row.key} className="space-y-1">
+            <label className="flex items-center gap-2 text-sm font-medium">
+              <input
+                type="checkbox"
+                disabled={row.disabled}
+                checked={upsells[row.key] === true}
+                onChange={(event) =>
+                  onChange(
+                    row.key === "gutters" && !event.target.checked
+                      ? { gutters: false, gutterGuards: false }
+                      : ({ [row.key]: event.target.checked } as Partial<RoofUpsells>),
+                  )
+                }
+              />
+              {row.label}
+            </label>
+            {upsells[row.key] === true && (
+              <Num
+                label={row.priceLabel}
+                value={upsells[row.priceKey] as number}
+                step="0.01"
+                onChange={(value) => onChange({ [row.priceKey]: value } as Partial<RoofUpsells>)}
+              />
+            )}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
