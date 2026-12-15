@@ -10,6 +10,7 @@ import {
   INVERTERS,
   PANELS,
   BATTERY_BRANDS,
+  batteryAdditionalPrice,
   batteryCountFor,
   batterySized,
   blankDraft,
@@ -624,10 +625,16 @@ export function ProposalStudio() {
                         {brand.defaultKwh} kWh each · {batterySized(brand, batteryCountFor(brand, offer)).capacityKwh} kWh
                       </p>
                       <Num
-                        label="Price ($)"
+                        label="First battery price ($)"
                         value={offer.price}
                         step="0.01"
                         onChange={(price) => patchBattery(brand.id, { price })}
+                      />
+                      <Num
+                        label="Each additional battery price ($)"
+                        value={batteryAdditionalPrice(offer)}
+                        step="0.01"
+                        onChange={(additionalPrice) => patchBattery(brand.id, { additionalPrice })}
                       />
                       {brand.id === "tesla" && offer.selected && (
                         <>

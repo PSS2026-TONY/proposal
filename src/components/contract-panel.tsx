@@ -134,15 +134,10 @@ export function ContractPanel({ draft }: { draft: ProposalDraft }) {
           Roof
         </label>
       </div>
-      <div className="grid gap-3 sm:grid-cols-4">
+      <div className="grid gap-3 sm:grid-cols-3">
         <ContractNum label="Deposit ($)" value={options.deposit} onChange={(deposit) => set({ deposit })} />
         <ContractNum label="Installation payment ($)" value={options.installationPayment} onChange={(installationPayment) => set({ installationPayment })} />
         <ContractNum label="Inspection payment ($)" value={options.inspectionPayment} onChange={(inspectionPayment) => set({ inspectionPayment })} />
-        <ContractNum
-          label="Battery at materials (%)"
-          value={Math.round(options.batteryMaterialsShare * 100)}
-          onChange={(percent) => set({ batteryMaterialsShare: Math.min(100, Math.max(0, percent)) / 100 })}
-        />
       </div>
       {result.ok ? (
         <div className="space-y-2">
@@ -157,11 +152,25 @@ export function ContractPanel({ draft }: { draft: ProposalDraft }) {
               ))}
               <tr>
                 <td />
+                <td className="py-1 pr-2">Rows total</td>
+                <td className="py-1 text-right font-medium">
+                  {money(result.plan.milestones.reduce((sum, row) => sum + row.amount, 0))}
+                </td>
+              </tr>
+              <tr>
+                <td />
                 <td className="py-1 pr-2 font-semibold">Contract total</td>
                 <td className="py-1 text-right font-semibold">{money(result.plan.total)}</td>
               </tr>
             </tbody>
           </table>
+          {result.plan.warnings.length > 0 && (
+            <ul className="list-disc space-y-1 pl-5 text-sm font-semibold text-red-700">
+              {result.plan.warnings.map((warning) => (
+                <li key={warning}>{warning}</li>
+              ))}
+            </ul>
+          )}
           <ul className="list-disc pl-5 text-xs text-muted">
             {result.plan.notes.map((note) => (
               <li key={note}>{note}</li>
