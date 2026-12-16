@@ -9,6 +9,7 @@ import {
 } from "recharts";
 import {
   batteryCountFor,
+  batteryOfferTotal,
   compute,
   computeFor,
   CREDIT_HUMAN_YEARS,
@@ -378,7 +379,7 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
           brand.id === "franklin" && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
         const expansion =
           brand.id === "tesla" && draft.teslaExpansionPack ? draft.teslaExpansionPackPrice || 0 : 0;
-        const price = Math.round(((offer.price || 0) + generator + expansion) * 100) / 100;
+        const price = Math.round((batteryOfferTotal(brand, offer) + generator + expansion) * 100) / 100;
         const payment = monthlyPayment(price, BATTERY_APR, CREDIT_HUMAN_YEARS);
         return (
           <section key={brand.id} className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">

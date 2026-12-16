@@ -10,7 +10,7 @@ export const CONTRACT_BLOCKS = {
     "heading": "GAF Golden Pledge Lifetime Roofing System:",
     "baseBullets": [
       "Install GAF Deck Armor under-layment",
-      "Replacement plywood as needed up to 4 sheets included",
+      "Replacement plywood as needed up to 4 sheets Included",
       "Install new aluminum drip edge to perimeter edges",
       "Install GAF Storm Guard Water and Ice shield at eaves and valleys",
       "Includes removal and disposal of one layer of shingles",
@@ -23,7 +23,7 @@ export const CONTRACT_BLOCKS = {
       "Skylights - PSS will make water tight the exterior around the flash kits for the existing skylights not being replaced. The lifespan of the skylights frames, flash kits and glass are unknown to PSS and if they leak from the skylight itself in the future PSS will provide an estimate to replace them, but they are not included in our warranty.",
       "Existing Gutters will be left as-is the day of the installation."
     ],
-    "extraPlywoodSuffix": ", after 4 sheets each additional sheet is {{roof_plywood_extra_sheet_price}} per sheet",
+    "extraPlywoodSuffix": " after that {{roof_plywood_extra_sheet_price}} per sheet",
     "extraLayerClause": "each additional layer of shingles removed and disposed after the first layer is an additional {{roof_extra_layer_price}}.",
     "dumpsterSelfManagedBullet": "Rental of a dumpster for project materials only. Dumpster to be delivered and stored on site and pickup immediately after project installation complete. Public Service Solar (PSS) is not the dumpster rental company or the dumpster delivery company. PSS is not responsible for the dumpster or any of its contents while it awaits use and/or pickup from the 3rd party dumpster company. When the dumpster physically gets picked up is not in PSS's control. PSS is not responsible for any and all damage that the dumpster placement and/or contents may cause to the property and/or surrounding property. IF the customer would like to order and manage the rental of a dumpster for their property Public Service Solar will send a new agreement for {{roof_dumpster_credit}} less and the size needed for your home and the customer may proceed with ordering themselves",
     "veluxSentence": "IF the customer would like NEW Standard size Velux Glass fixed-non opening Skylights they would be {{roof_skylight_velux_fixed_price}} each installed.",

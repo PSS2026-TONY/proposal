@@ -1,7 +1,6 @@
 import {
   ADDERS,
   BATTERY_BRANDS,
-  BATTERY_ADDITIONAL_PRICE,
   BATTERY_EACH_PRICE,
   emptyAdders,
   emptyBatteryOffers,
@@ -353,8 +352,10 @@ function parseBatteryOffers(value: unknown): BatteryOffers {
       count: savedCount,
       capacityKwh: Math.round(savedCount * brand.defaultKwh * 10) / 10,
       price: finite(offer.price, 0, 100_000_000, savedCount * BATTERY_EACH_PRICE),
-      // Old single price stays the first-battery price; a missing additional price gets the default.
-      additionalPrice: finite(offer.additionalPrice, 0, 100_000_000, BATTERY_ADDITIONAL_PRICE),
+      // Absent stays absent: an offer saved with the old single price keeps that price as its total.
+      ...(optionalFinite(offer.additionalPrice, 0, 100_000_000) !== undefined
+        ? { additionalPrice: optionalFinite(offer.additionalPrice, 0, 100_000_000) }
+        : {}),
     };
   }
   return offers;

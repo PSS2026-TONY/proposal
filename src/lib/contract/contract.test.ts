@@ -2,7 +2,18 @@ import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { test } from "node:test";
 import { PDFDocument } from "pdf-lib";
-import { blankDraft, BATTERY_EACH_PRICE, type ProposalDraft } from "../proposal-model.ts";
+import {
+  BATTERY_BRANDS,
+  BATTERY_EACH_PRICE,
+  batteryCountPatch,
+  batteryOfferDollars,
+  batteryOfferTotal,
+  blankDraft,
+  type BatteryOffers,
+  emptyBatteryOffers,
+  priceLines,
+  type ProposalDraft,
+} from "../proposal-model.ts";
 import { quoteRoof } from "../roof-quote.ts";
 import { ROOF_UPSELL_DEFAULTS } from "../roof-upsells.ts";
 import { defaultContractOptions, planContract, type ContractOptions } from "./contract-plan.ts";
@@ -131,12 +142,12 @@ test("battery and roof go into the total and rows 5 to 7, with no double count",
   assert.equal(result.plan.fields.Text43, "Due upon completion of roof installation");
   assert.equal(result.plan.fields.Text41, undefined, "battery description is a placeholder and stays blank");
   const bullets = result.plan.roofModule?.bullets.join("\n") ?? "";
-  assert.match(bullets, /up to 4 sheets included, after 4 sheets each additional sheet is \$125\.00 per sheet/);
+  assert.match(bullets, /up to 4 sheets Included after that \$125\.00 per sheet/);
   assert.match(bullets, /additional \$1,500\.00\./);
   assert.match(bullets, /\$2,200\.00 each installed/);
   assert.match(bullets, /\$14\.00 per linear feet for 5 inch gutters \(with guards additional \$6\.00 per Linear foot\)/);
   assert.match(bullets, /new agreement for \$600\.00 less/);
-  assert.doesNotMatch(bullets, /\.\./);
+  assert.match(bullets, /updated specific pricing\.\./, "source double period kept verbatim");
 });
 
 test("toggles off leave the upsell sentences out; PSS-managed dumpster omits the dumpster bullet", () => {
@@ -144,7 +155,7 @@ test("toggles off leave the upsell sentences out; PSS-managed dumpster omits the
   assert.equal(result.ok, true, result.ok ? "" : result.errors.join("; "));
   if (!result.ok) return;
   const bullets = result.plan.roofModule?.bullets ?? [];
-  assert.ok(bullets.includes("Replacement plywood as needed up to 4 sheets included"));
+  assert.ok(bullets.includes("Replacement plywood as needed up to 4 sheets Included"));
   assert.ok(bullets.includes("Includes removal and disposal of one layer of shingles"));
   assert.ok(bullets.includes("Existing Gutters will be left as-is the day of the installation."));
   assert.ok(!bullets.some((bullet) => /dumpster|Velux|\$/.test(bullet)));
@@ -200,12 +211,8 @@ test("battery installation is a flat 2000 for every brand and count; battery mat
   for (const brand of ["tesla", "franklin", "enphase"] as const) {
     for (const count of [1, 2, 3]) {
       const base = SAMPLES[0].draft;
-      const offers = {
-        franklin: { selected: false, count: 1, capacityKwh: 15, price: BATTERY_EACH_PRICE },
-        tesla: { selected: false, count: 1, capacityKwh: 13.5, price: BATTERY_EACH_PRICE },
-        enphase: { selected: false, count: 1, capacityKwh: 10, price: BATTERY_EACH_PRICE },
-      };
-      offers[brand] = { ...offers[brand], selected: true, count, price: BATTERY_EACH_PRICE };
+      const offers: BatteryOffers = emptyBatteryOffers();
+      offers[brand] = { ...offers[brand], selected: true, count, price: BATTERY_EACH_PRICE, additionalPrice: 10000 };
       const draft = { ...base, includeBattery: true, batteryOffers: offers };
       const result = planContract(draft, { ...defaultContractOptions(draft), batteryBrand: brand, batteryCount: count });
       assert.equal(result.ok, true, result.ok ? "" : result.errors.join("; "));
@@ -242,11 +249,11 @@ test("negative Materials is clamped to 0 with a warning; battery under 2000 clam
   }
 });
 
-test("per-battery pricing: Tesla x1 13777, x2 23777, x3 33777; old offers without additionalPrice use 10000", () => {
+test("per-battery pricing: Tesla x1 13777, x2 23777, x3 33777; per-battery math", () => {
   const sample = SAMPLES[1];
   const expected: Record<number, [number, number]> = { 1: [13777, 11777], 2: [23777, 21777], 3: [33777, 31777] };
   for (const count of [1, 2, 3]) {
-    for (const legacy of [false, true]) {
+    for (const legacy of [false]) {
       const offers = { ...sample.draft.batteryOffers! };
       offers.tesla = { selected: true, count, capacityKwh: 13.5 * count, price: BATTERY_EACH_PRICE, ...(legacy ? {} : { additionalPrice: 10000 }) };
       const draft = { ...sample.draft, batteryOffers: offers };
@@ -271,4 +278,44 @@ test("a custom additional battery price is used", () => {
   const result = planContract(draft, { ...defaultContractOptions(draft), batteryCount: 3 });
   assert.equal(result.ok, true);
   if (result.ok) assert.equal(result.plan.batteryDollars, 13777 + 18000);
+});
+
+test("changing the battery count never resets the first battery price", () => {
+  for (const brand of BATTERY_BRANDS) {
+    const offers = emptyBatteryOffers();
+    const first = { ...offers[brand.id], selected: true, price: 15000 };
+    for (const count of [2, 3, 1, 3]) {
+      const patch = batteryCountPatch(brand, first, count);
+      assert.equal(patch.price, undefined, "count change must not carry a price");
+      assert.equal(patch.count, count);
+      Object.assign(first, patch);
+    }
+    assert.equal(first.price, 15000);
+    assert.equal(batteryOfferTotal(brand, first), 15000 + 10000 * 2);
+  }
+});
+
+test("proposal battery lines use the same total as the contract", () => {
+  const sample = SAMPLES[1];
+  const lines = priceLines(sample.draft).filter((line) => line.label.startsWith("Tesla"));
+  assert.equal(lines.length, 1);
+  assert.equal(lines[0].amount, 23777);
+  assert.equal(batteryOfferDollars(sample.draft), 23777);
+  const contract = planContract(sample.draft, defaultContractOptions(sample.draft));
+  assert.equal(contract.ok && contract.plan.batteryDollars, 23777);
+});
+
+test("an offer saved with the old single price keeps its stored total on the proposal and contract", () => {
+  const sample = SAMPLES[1];
+  const legacyOffers = { ...sample.draft.batteryOffers! };
+  legacyOffers.tesla = { selected: true, count: 2, capacityKwh: 27, price: 27554 };
+  const draft = { ...sample.draft, batteryOffers: legacyOffers };
+  assert.equal(batteryOfferDollars(draft), 27554);
+  const contract = planContract(draft, defaultContractOptions(draft));
+  assert.equal(contract.ok && contract.plan.batteryDollars, 27554);
+  // Editing the count switches it to per-battery pricing and returns an auto-priced first price to one battery.
+  const brand = BATTERY_BRANDS.find((item) => item.id === "tesla")!;
+  const patch = batteryCountPatch(brand, legacyOffers.tesla, 3);
+  assert.equal(patch.price, BATTERY_EACH_PRICE);
+  assert.equal(patch.additionalPrice, 10000);
 });

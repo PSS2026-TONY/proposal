@@ -119,7 +119,8 @@ function drawRoofModule(doc: PDFDocument, roof: RoofModule, fonts: Fonts, insert
     y -= 24;
   }
 
-  pages.forEach((item, index) => footer(item, fonts, "Roof " + (index + 1)));
+  // Source footer only ("Public Service Solar"); no added page label.
+  pages.forEach((item) => footer(item, fonts, ""));
   return pages.length;
 }
 

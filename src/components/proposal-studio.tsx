@@ -12,7 +12,9 @@ import {
   BATTERY_BRANDS,
   batteryAdditionalPrice,
   batteryCountFor,
+  batteryCountPatch,
   batterySized,
+  isLegacyBatteryOffer,
   blankDraft,
   dateInputValue,
   designSrc,
@@ -619,7 +621,7 @@ export function ProposalStudio() {
                         label="Batteries"
                         value={batteryCountFor(brand, offer)}
                         step="1"
-                        onChange={(count) => patchBattery(brand.id, batterySized(brand, count))}
+                        onChange={(count) => patchBattery(brand.id, batteryCountPatch(brand, offer, count))}
                       />
                       <p className="text-xs text-muted">
                         {brand.defaultKwh} kWh each · {batterySized(brand, batteryCountFor(brand, offer)).capacityKwh} kWh
@@ -635,6 +637,11 @@ export function ProposalStudio() {
                         value={batteryAdditionalPrice(offer)}
                         step="0.01"
                         onChange={(additionalPrice) => patchBattery(brand.id, { additionalPrice })}
+                        hint={
+                          isLegacyBatteryOffer(offer)
+                            ? "Saved with one price for all batteries, so the first price is kept as the total. To switch to first plus additional pricing, set the first price to one battery and edit this."
+                            : undefined
+                        }
                       />
                       {brand.id === "tesla" && offer.selected && (
                         <>

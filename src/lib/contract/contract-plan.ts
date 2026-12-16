@@ -208,7 +208,7 @@ export function buildRoofModule(draft: ProposalDraft): { module: RoofModule; err
   if (selfManagedDumpster) bullets.push(roof.dumpsterSelfManagedBullet);
   bullets.push(
     upsells.velux
-      ? skylights + " " + roof.veluxSentence + " " + roof.veluxTrailingSentence.replace(/\.\.$/, ".")
+      ? skylights + " " + roof.veluxSentence + " " + roof.veluxTrailingSentence
       : skylights,
   );
   bullets.push(
