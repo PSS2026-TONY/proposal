@@ -40,7 +40,10 @@ export type BatteryOffer = {
   capacityKwh: number;
   /** First battery price. */
   price: number;
-  /** Each additional battery price. Absent on drafts saved before Dec 15, 2026; then the default applies. */
+  /**
+   * Each additional battery price. Absent on offers saved before per-battery pricing. For those the
+   * stored `price` is the total for all the batteries, so saved proposals and shared links keep their amounts.
+   */
   additionalPrice?: number;
 };
 
@@ -52,8 +55,17 @@ export function batteryAdditionalPrice(offer: Pick<BatteryOffer, "additionalPric
   return typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : BATTERY_ADDITIONAL_PRICE;
 }
 
-/** First battery price + each additional battery price x (count - 1). Contract pricing only. */
+/** True for an offer saved before per-battery pricing, where `price` is the stored total. */
+export function isLegacyBatteryOffer(offer: Pick<BatteryOffer, "additionalPrice">): boolean {
+  return !(typeof offer.additionalPrice === "number" && Number.isFinite(offer.additionalPrice));
+}
+
+/**
+ * Battery total for a brand: first battery price + each additional battery price x (count - 1).
+ * Used by the proposal and the contract so they always match. A legacy offer keeps its stored total.
+ */
 export function batteryOfferTotal(brand: (typeof BATTERY_BRANDS)[number], offer: BatteryOffer, count = batteryCountFor(brand, offer)): number {
+  if (isLegacyBatteryOffer(offer)) return Math.round((offer.price || 0) * 100) / 100;
   const n = Math.max(1, Math.round(count));
   return Math.round(((offer.price || 0) + batteryAdditionalPrice(offer) * (n - 1)) * 100) / 100;
 }
@@ -80,20 +92,33 @@ export function batteryCountFor(brand: (typeof BATTERY_BRANDS)[number], offer: B
   return Math.max(1, Math.round((offer.capacityKwh || brand.defaultKwh) / brand.defaultKwh));
 }
 
-export function batterySized(brand: (typeof BATTERY_BRANDS)[number], count: number): Pick<BatteryOffer, "count" | "capacityKwh" | "price"> {
+/** Count and capacity only. Changing the count never touches the first battery price. */
+export function batterySized(brand: (typeof BATTERY_BRANDS)[number], count: number): Pick<BatteryOffer, "count" | "capacityKwh"> {
   const next = Math.max(1, Math.round(count));
   return {
     count: next,
     capacityKwh: Math.round(next * brand.defaultKwh * 10) / 10,
-    price: next * BATTERY_EACH_PRICE,
   };
+}
+
+/**
+ * A count change on the card. An offer saved with the old single price is switched to per-battery pricing here,
+ * because the user is editing it: a price that equals old count x 13,777 goes back to one battery's price,
+ * and any other stored price is kept as the first battery price.
+ */
+export function batteryCountPatch(brand: (typeof BATTERY_BRANDS)[number], offer: BatteryOffer, count: number): Partial<BatteryOffer> {
+  const sized = batterySized(brand, count);
+  if (!isLegacyBatteryOffer(offer)) return sized;
+  const oldCount = batteryCountFor(brand, offer);
+  const autoPriced = oldCount > 1 && Math.round(offer.price || 0) === oldCount * BATTERY_EACH_PRICE;
+  return { ...sized, additionalPrice: BATTERY_ADDITIONAL_PRICE, ...(autoPriced ? { price: BATTERY_EACH_PRICE } : {}) };
 }
 
 export function emptyBatteryOffers(): BatteryOffers {
   return {
-    franklin: { selected: false, ...batterySized(BATTERY_BRANDS[0], 1), additionalPrice: BATTERY_ADDITIONAL_PRICE },
-    tesla: { selected: false, ...batterySized(BATTERY_BRANDS[1], 1), additionalPrice: BATTERY_ADDITIONAL_PRICE },
-    enphase: { selected: false, ...batterySized(BATTERY_BRANDS[2], 1), additionalPrice: BATTERY_ADDITIONAL_PRICE },
+    franklin: { selected: false, ...batterySized(BATTERY_BRANDS[0], 1), price: BATTERY_EACH_PRICE, additionalPrice: BATTERY_ADDITIONAL_PRICE },
+    tesla: { selected: false, ...batterySized(BATTERY_BRANDS[1], 1), price: BATTERY_EACH_PRICE, additionalPrice: BATTERY_ADDITIONAL_PRICE },
+    enphase: { selected: false, ...batterySized(BATTERY_BRANDS[2], 1), price: BATTERY_EACH_PRICE, additionalPrice: BATTERY_ADDITIONAL_PRICE },
   };
 }
 
@@ -299,7 +324,7 @@ export function selectedBatteryOffers(draft: ProposalDraft): { brand: (typeof BA
 
 export function batteryOfferDollars(draft: ProposalDraft): number {
   if (!proposalIncludesBattery(draft)) return 0;
-  return roundMoney(selectedBatteryOffers(draft).reduce((sum, item) => sum + (item.offer.price || 0), 0));
+  return roundMoney(selectedBatteryOffers(draft).reduce((sum, item) => sum + batteryOfferTotal(item.brand, item.offer), 0));
 }
 
 export function extrasDollars(draft: ProposalDraft): number {
@@ -358,10 +383,10 @@ export function priceLines(draft: ProposalDraft): PriceLine[] {
   }
   if (proposalIncludesBattery(draft)) {
     for (const item of selectedBatteryOffers(draft)) {
-      if ((item.offer.price || 0) > 0) {
+      if (batteryOfferTotal(item.brand, item.offer) > 0) {
         lines.push({
           label: `${item.brand.label} · ${item.offer.capacityKwh} kWh`,
-          amount: item.offer.price,
+          amount: batteryOfferTotal(item.brand, item.offer),
         });
       }
     }
