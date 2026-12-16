@@ -102,3 +102,9 @@ export function quoteRoof(input: RoofQuoteInput): RoofQuote {
     total: money(systemAmount + dumpsterAmount),
   };
 }
+
+/** Whole roof shown on the proposal and in the calculator: sloped + flat. Old saves that only stored a whole roof keep it. */
+export function wholeRoofSqFt(draft: { wholeRoofSqFt: number; slopedAreaSqFt: number; flatSqFt: number }): number {
+  const parts = Math.max(0, draft.slopedAreaSqFt || 0) + Math.max(0, draft.flatSqFt || 0);
+  return parts > 0 ? parts : draft.wholeRoofSqFt || 0;
+}

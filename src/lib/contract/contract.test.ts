@@ -319,3 +319,11 @@ test("an offer saved with the old single price keeps its stored total on the pro
   assert.equal(patch.price, BATTERY_EACH_PRICE);
   assert.equal(patch.additionalPrice, 10000);
 });
+
+test("a legacy battery offer saved with the first battery price adds each additional battery", () => {
+  const brand = BATTERY_BRANDS.find((item) => item.id === "tesla")!;
+  assert.equal(batteryOfferTotal(brand, { selected: true, count: 2, capacityKwh: 27, price: 13777 }), 23777);
+  assert.equal(batteryOfferTotal(brand, { selected: true, count: 3, capacityKwh: 40.5, price: 13777 }), 33777);
+  // Old count reset stored count x 13,777 as the total; that stays the total.
+  assert.equal(batteryOfferTotal(brand, { selected: true, count: 2, capacityKwh: 27, price: 27554 }), 27554);
+});
