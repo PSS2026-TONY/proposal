@@ -151,7 +151,7 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       <section className="proposal-sheet system-sheet rounded-card border border-line bg-card p-4 shadow-sm">
         <p className="text-xs font-semibold tracking-widest text-accent uppercase">Your solar power system</p>
         <h2 className="font-display mt-1 text-2xl font-semibold">Your custom solar system</h2>
-        <div className="system-main mt-2">
+        <div className="mt-2">
           <div className="rounded-card border border-line p-3">
             <h3 className="font-display text-base font-semibold">System components</h3>
             <dl className="mt-1">
@@ -160,16 +160,6 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
               ))}
             </dl>
           </div>
-          <figure className="system-figure overflow-hidden rounded-card border border-accent bg-paper">
-            <img
-              src={src}
-              alt={draft.imageSource === "google" ? `Google image of ${draft.address || "the project address"}` : `Aurora design for ${draft.clientName || "this proposal"}`}
-              className="system-photo h-56 w-full object-cover"
-            />
-            <figcaption className="px-2 py-1 text-[11px] leading-tight text-muted">
-              {draft.imageSource === "google" ? "Google image of the project address." : "Aurora Design for this proposal only."}
-            </figcaption>
-          </figure>
         </div>
         <div className="system-grid system-charts mt-2">
           <div className="rounded-card border border-line px-3 pt-2 pb-1">
@@ -204,7 +194,20 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
       </section>
       ) : null}
 
-      {solarOn ? <WarrantyPage /> : null}
+      {solarOn ? <WarrantyTile /> : null}
+
+      {solarOn ? (
+        <figure className="proposal-sheet system-figure overflow-hidden rounded-card border border-accent bg-paper">
+          <img
+            src={src}
+            alt={draft.imageSource === "google" ? "Google image of " + (draft.address || "the project address") : "Aurora design for " + (draft.clientName || "this proposal")}
+            className="system-photo h-72 w-full object-cover"
+          />
+          <figcaption className="px-2 py-1 text-[11px] leading-tight text-muted">
+            {draft.imageSource === "google" ? "Google image of the project address." : "Aurora Design for this proposal only."}
+          </figcaption>
+        </figure>
+      ) : null}
 
       {!solarOn && draft.imageDataUrl ? (
         <figure className="proposal-sheet overflow-hidden rounded-card border border-accent bg-paper">
@@ -261,44 +264,15 @@ function EnergyRing({ solar }: { solar: number }) {
   );
 }
 
-function WarrantyPage() {
+/** The Lifetime Warranties tile: one image, uploaded in settings, or the default snapshot. */
+function WarrantyTile() {
   return (
-    <section className="proposal-sheet warranty-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-5">
-      <div>
-        <div>
-          <p className="text-xs font-semibold tracking-widest text-accent uppercase">Built to last</p>
-          <h2 className="font-display mt-1 text-3xl font-semibold">Lifetime warranties</h2>
-          <div className="mt-2 text-center">
-            <p className="font-display text-xl font-semibold">Lifetime Workmanship</p>
-            <p className="font-display text-xl font-semibold">Lifetime Roof Penetration</p>
-            <p className="mt-1 text-sm text-muted">Plus the manufacturer warranties on the equipment.</p>
-          </div>
-        </div>
-      </div>
-      <figure className="mt-3 overflow-hidden rounded-card">
-        <img
-          src="/products/solar-array.jpg"
-          alt="Solar array with wire guards along the roof edge"
-          className="warranty-photo h-72 w-full object-cover object-center"
-        />
-      </figure>
-      <ul className="mt-3 grid gap-2 text-sm sm:grid-cols-3">
-        <li className="rounded-lg border border-line px-3 py-2">
-          <p className="font-semibold">Lifetime workmanship</p>
-          <p className="text-muted">Platinum Promise covers our installation for the life of the system.</p>
-        </li>
-        <li className="rounded-lg border border-line px-3 py-2">
-          <p className="font-semibold">Enphase Platinum</p>
-          <p className="text-muted">Enphase microinverters, 25 years parts and labor warranty.</p>
-        </li>
-        <li className="rounded-lg border border-line px-3 py-2">
-          <p className="font-semibold">Wire guards</p>
-          <p className="text-muted">Guards along the array keep the wiring covered and protected.</p>
-        </li>
-      </ul>
-      <div className="mt-4 flex justify-center">
-        <img src="/products/enphase-platinum.png" alt="Enphase Platinum Installer" className="h-24 w-auto" />
-      </div>
+    <section className="proposal-sheet tile-sheet overflow-hidden rounded-card shadow-sm" data-testid="warranty-tile">
+      <img
+        src="/brand/warranty-tile"
+        alt="Public Service Solar lifetime warranties"
+        className="block h-auto w-full"
+      />
     </section>
   );
 }
