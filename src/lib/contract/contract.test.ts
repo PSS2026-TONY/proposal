@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync, writeFileSync, mkdirSync } from "node:fs";
 import { test } from "node:test";
-import { PDFDocument } from "pdf-lib";
+import { PDFDocument, PDFName, PDFRawStream, decodePDFRawStream } from "pdf-lib";
 import {
   BATTERY_BRANDS,
   BATTERY_EACH_PRICE,
@@ -318,4 +318,34 @@ test("an offer saved with the old single price keeps its stored total on the pro
   const patch = batteryCountPatch(brand, legacyOffers.tesla, 3);
   assert.equal(patch.price, BATTERY_EACH_PRICE);
   assert.equal(patch.additionalPrice, 10000);
+});
+
+function pageContentText(doc: PDFDocument, pageIndex: number): string {
+  const contents = doc.getPages()[pageIndex].node.Contents();
+  const refs = contents && "asArray" in contents ? (contents as any).asArray() : [contents];
+  void PDFName;
+  return refs
+    .map((ref: any) => {
+      const stream = doc.context.lookup(ref);
+      return stream instanceof PDFRawStream ? new TextDecoder("latin1").decode(decodePDFRawStream(stream).decode()) : "";
+    })
+    .join("\n");
+}
+
+// Template fonts are Identity-H with glyph code = char code - 0x1F.
+function glyphHex(text: string): string {
+  return [...text].map((c) => (c.charCodeAt(0) - 0x1f).toString(16).padStart(4, "0")).join("");
+}
+
+test("the templates carry no Permits, Inspections, Interconnection, PTO, and Third-Party Delay section", async () => {
+  for (const state of ["NJ", "PA"] as const) {
+    const doc = await PDFDocument.load(templateBytes(state));
+    const page7 = pageContentText(doc, 6).toLowerCase();
+    const hex = page7.replace(/[^0-9a-f]/g, "");
+    for (const word of ["Third-Party", "Interconnection", "permission-to-operate"]) {
+      assert.ok(!hex.includes(glyphHex(word.toLowerCase())) && !hex.includes(glyphHex(word)), state + " page 7 still has " + word);
+    }
+    const kept = hex.includes(glyphHex("Installation Begins"));
+    assert.ok(kept, state + " page 7 lost the Installation Begins definition");
+  }
 });
