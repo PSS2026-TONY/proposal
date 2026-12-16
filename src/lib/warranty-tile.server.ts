@@ -60,8 +60,11 @@ async function readTile(): Promise<{ bytes: Uint8Array; contentType: string } | 
   const state = await readPath(WARRANTY_TILE_STATE_PATH);
   if (state) {
     try {
-      const parsed = JSON.parse(new TextDecoder().decode(state.bytes)) as { resetAt?: number };
-      if (typeof parsed.resetAt === "number" && parsed.resetAt >= tile.uploadedAt) return null;
+      const parsed = JSON.parse(new TextDecoder().decode(state.bytes)) as { resetAt?: number; uploadedAt?: number };
+      // Prefer the upload time this app recorded; the blob's own time may not change on overwrite.
+      if (typeof parsed.uploadedAt === "number") {
+        if (typeof parsed.resetAt === "number" && parsed.resetAt >= parsed.uploadedAt) return null;
+      } else if (typeof parsed.resetAt === "number" && parsed.resetAt >= tile.uploadedAt) return null;
     } catch {
       // Ignore a bad marker.
     }
@@ -128,6 +131,14 @@ export async function warrantyTileUpload(request: Request): Promise<Response> {
       put(WARRANTY_TILE_PATH, Buffer.from(bytes), {
         ...blobRequestOptions(access, process.env),
         contentType: type,
+        addRandomSuffix: false,
+        allowOverwrite: true,
+      }),
+    );
+    await withBlobAccess(process.env, (access) =>
+      put(WARRANTY_TILE_STATE_PATH, JSON.stringify({ uploadedAt: Date.now() }), {
+        ...blobRequestOptions(access, process.env),
+        contentType: "application/json",
         addRandomSuffix: false,
         allowOverwrite: true,
       }),
