@@ -11,7 +11,9 @@ import {
   PANELS,
   BATTERY_BRANDS,
   batteryAdditionalPrice,
+  batteryAddOnDollars,
   batteryCountFor,
+  batteryOfferTotal,
   batteryCountPatch,
   batterySized,
   isLegacyBatteryOffer,
@@ -51,7 +53,7 @@ import { publishProposal, type PublishResult } from "@/lib/proposal-share.functi
 import { lookupUtility } from "@/lib/utility-lookup";
 import { houseImage } from "@/lib/house-image";
 import { measureRoof } from "@/lib/roof-lookup";
-import { quoteRoof } from "@/lib/roof-quote";
+import { quoteRoof, wholeRoofSqFt } from "@/lib/roof-quote";
 import { roofUpsellsFor, type RoofUpsells } from "@/lib/roof-upsells";
 import { applySolarNexusImport, parseSolarNexusProject, solarNexusStatus } from "@/lib/solar-nexus-xml";
 
@@ -569,7 +571,15 @@ export function ProposalStudio() {
                 Uses the same Google Solar endpoint as the calculator. A square is 100 sq ft, plus {draft.roofWastePercent}% waste.
               </p>
               <div className="grid gap-3 sm:grid-cols-4">
-                <Num label="Whole roof (sq ft)" value={draft.wholeRoofSqFt} onChange={(wholeRoofSqFt) => patch({ wholeRoofSqFt })} />
+                <label className="block text-sm font-medium">
+                  Whole roof (sq ft)
+                  <input
+                    readOnly
+                    value={Math.round(wholeRoofSqFt(draft)).toLocaleString()}
+                    className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 font-normal text-ink"
+                  />
+                  <span className="mt-1 block text-xs font-normal text-muted">Sloped + flat / under 15°</span>
+                </label>
                 <Num label="Sloped area (sq ft)" value={draft.slopedAreaSqFt} onChange={(slopedAreaSqFt) => patch({ slopedAreaSqFt })} />
                 <Num label="Flat area (sq ft)" value={draft.flatSqFt} onChange={(flatSqFt) => patch({ flatSqFt })} />
                 <Num label="Roof planes" value={draft.segmentCount} onChange={(segmentCount) => patch({ segmentCount })} />
@@ -643,6 +653,11 @@ export function ProposalStudio() {
                             : undefined
                         }
                       />
+                      {offer.selected && (
+                        <p className="text-sm font-semibold" data-testid={"battery-card-total-" + brand.id}>
+                          Battery total {money(batteryOfferTotal(brand, offer) + batteryAddOnDollars(draft, brand.id))}
+                        </p>
+                      )}
                       {brand.id === "tesla" && offer.selected && (
                         <>
                           <label className="flex items-center gap-2 text-sm font-medium">

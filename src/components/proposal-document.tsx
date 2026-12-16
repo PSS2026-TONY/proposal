@@ -9,7 +9,9 @@ import {
 } from "recharts";
 import {
   batteryCountFor,
+  batteryAddOnDollars,
   batteryOfferTotal,
+  batteryWithAddOnsDollars,
   compute,
   computeFor,
   CREDIT_HUMAN_YEARS,
@@ -31,7 +33,7 @@ import {
   type Product,
   type ProposalDraft,
 } from "@/lib/proposal-model";
-import { GAF_ROOF_MATERIALS, quoteRoof } from "@/lib/roof-quote";
+import { GAF_ROOF_MATERIALS, quoteRoof, wholeRoofSqFt } from "@/lib/roof-quote";
 
 const PRINT_PAGE_PX = 7.45 * 96;
 
@@ -262,16 +264,16 @@ function EnergyRing({ solar }: { solar: number }) {
 function WarrantyPage() {
   return (
     <section className="proposal-sheet warranty-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-5">
-      <div className="flex items-start justify-between gap-4">
+      <div>
         <div>
           <p className="text-xs font-semibold tracking-widest text-accent uppercase">Built to last</p>
           <h2 className="font-display mt-1 text-3xl font-semibold">Lifetime warranties</h2>
-          <p className="mt-1 max-w-xl text-sm text-muted">
-            Every Public Service Solar installation includes our Platinum Promise Lifetime Workmanship Warranty,
-            plus the manufacturer warranties on the equipment.
-          </p>
+          <div className="mt-2 text-center">
+            <p className="font-display text-xl font-semibold">Lifetime Workmanship</p>
+            <p className="font-display text-xl font-semibold">Lifetime Roof Penetration</p>
+            <p className="mt-1 text-sm text-muted">Plus the manufacturer warranties on the equipment.</p>
+          </div>
         </div>
-        <img src="/products/enphase-platinum.png" alt="Enphase Platinum Installer" className="h-24 w-auto shrink-0" />
       </div>
       <figure className="mt-3 overflow-hidden rounded-card">
         <img
@@ -287,13 +289,16 @@ function WarrantyPage() {
         </li>
         <li className="rounded-lg border border-line px-3 py-2">
           <p className="font-semibold">Enphase Platinum</p>
-          <p className="text-muted">Installed by an Enphase Platinum Installer.</p>
+          <p className="text-muted">Enphase microinverters, 25 years parts and labor warranty.</p>
         </li>
         <li className="rounded-lg border border-line px-3 py-2">
           <p className="font-semibold">Wire guards</p>
           <p className="text-muted">Guards along the array keep the wiring covered and protected.</p>
         </li>
       </ul>
+      <div className="mt-4 flex justify-center">
+        <img src="/products/enphase-platinum.png" alt="Enphase Platinum Installer" className="h-24 w-auto" />
+      </div>
     </section>
   );
 }
@@ -309,17 +314,16 @@ function RoofSheet({
 }) {
   return (
     <section className="proposal-sheet rounded-card border border-line bg-card p-4 shadow-sm sm:p-6">
-      <p className="text-xs font-semibold tracking-widest text-accent uppercase">GAF Lifetime Roofing System</p>
+      <p className="text-xs font-semibold tracking-widest text-accent">GAF Golden Pledge Lifetime Roofing System</p>
       <h2 className="font-display mt-1 text-2xl font-semibold">Roof shingle system</h2>
       <p className="mt-2 max-w-3xl text-sm text-muted">
         Timberline HDZ, tear-off, and disposal. Measurements come from the same Google Solar imagery as the
         calculator. A site survey confirms the final squares.
       </p>
-      <dl className="mt-4 grid gap-2 sm:grid-cols-4">
-        <RoofStat label="Whole roof" value={`${Math.round(draft.wholeRoofSqFt).toLocaleString()} sq ft`} />
+      <dl className="mt-4 grid gap-2 sm:grid-cols-3">
+        <RoofStat label="Whole roof" value={Math.round(wholeRoofSqFt(draft)).toLocaleString() + " sq ft"} />
         <RoofStat label="Sloped" value={`${Math.round(draft.slopedAreaSqFt).toLocaleString()} sq ft`} />
         <RoofStat label="Flat / under 15°" value={`${Math.round(draft.flatSqFt).toLocaleString()} sq ft`} />
-        <RoofStat label="Roof planes" value={String(draft.segmentCount)} />
       </dl>
       <ul className="mt-4 grid gap-1 text-sm sm:grid-cols-2">
         {GAF_ROOF_MATERIALS.map((item) => (
@@ -329,9 +333,7 @@ function RoofSheet({
       <dl className="mt-4 space-y-2 text-sm">
         <div className="flex justify-between gap-4 border-b border-line py-2">
           <dt>
-            GAF system · ${draft.roofPricePerSq.toFixed(0)}/square
-            {draft.flatSqFt > 0 ? ` · flat +$${draft.flatRoofAdderPerSq.toFixed(0)}/square` : ""}
-            {` · ${draft.roofWastePercent}% waste`}
+            GAF system
           </dt>
           <dd className="font-semibold tabular-nums">{money(quote.systemAmount)}</dd>
         </div>
@@ -382,10 +384,9 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
       {chosen.map(({ brand, offer }) => {
         const count = batteryCountFor(brand, offer);
         const capacityKwh = Math.round(count * brand.defaultKwh * 10) / 10;
-        const generator =
-          brand.id === "franklin" && draft.generatorSmartModule ? draft.generatorSmartModulePrice || 0 : 0;
-        const expansion =
-          brand.id === "tesla" && draft.teslaExpansionPack ? draft.teslaExpansionPackPrice || 0 : 0;
+        const generator = brand.id === "franklin" ? batteryAddOnDollars(draft, "franklin") : 0;
+        const expansion = brand.id === "tesla" ? batteryAddOnDollars(draft, "tesla") : 0;
+        const batteriesPrice = batteryOfferTotal(brand, offer);
         const price = Math.round((batteryOfferTotal(brand, offer) + generator + expansion) * 100) / 100;
         const payment = monthlyPayment(price, BATTERY_APR, CREDIT_HUMAN_YEARS);
         return (
@@ -397,8 +398,30 @@ function BatteryPages({ draft }: { draft: ProposalDraft }) {
                 <p className="mt-1 text-sm text-muted">
                   {count} × {brand.model} · {brand.defaultKwh} kWh each · {capacityKwh} kWh
                 </p>
-                {generator > 0 ? <p className="mt-1 text-sm text-muted">Generator Smart Module {money(generator)}</p> : null}
-                {expansion > 0 ? <p className="mt-1 text-sm text-muted">Expansion Pack {money(expansion)}</p> : null}
+                <dl className="mt-3 space-y-1 text-sm" data-testid="battery-lines">
+                  <div className="flex justify-between gap-4 border-b border-line py-1">
+                    <dt>
+                      {count} × {brand.model}
+                    </dt>
+                    <dd className="font-semibold tabular-nums">{money(batteriesPrice)}</dd>
+                  </div>
+                  {generator > 0 ? (
+                    <div className="flex justify-between gap-4 border-b border-line py-1">
+                      <dt>Generator Smart Module</dt>
+                      <dd className="font-semibold tabular-nums">{money(generator)}</dd>
+                    </div>
+                  ) : null}
+                  {expansion > 0 ? (
+                    <div className="flex justify-between gap-4 border-b border-line py-1">
+                      <dt>Expansion Pack</dt>
+                      <dd className="font-semibold tabular-nums">{money(expansion)}</dd>
+                    </div>
+                  ) : null}
+                  <div className="flex justify-between gap-4 py-1">
+                    <dt className="font-semibold">Battery total</dt>
+                    <dd className="font-semibold tabular-nums">{money(price)}</dd>
+                  </div>
+                </dl>
               </div>
               <img
                 src={BATTERY_PRODUCT_IMAGE[brand.id].src}
@@ -527,8 +550,22 @@ function FinancePages({ draft }: { draft: ProposalDraft }) {
 }
 
 function FinancePage({ draft, product }: { draft: ProposalDraft; product: Product }) {
-  const math = computeFor(draft, product);
-  const price = optionContractPrice(draft, product);
+  const mathBase = computeFor(draft, product);
+  // Cash purchase shows the full project: solar + roof + batteries with add-ons.
+  // Loan and ESA pages keep the solar financing price.
+  const price =
+    product === "cash"
+      ? Math.round(
+          ((proposalIncludesSolar(draft) ? optionContractPrice(draft, "cash") : 0) +
+            (proposalIncludesRoof(draft) ? quoteRoof(draft).total : 0) +
+            batteryWithAddOnsDollars(draft)) *
+            100,
+        ) / 100
+      : optionContractPrice(draft, product);
+  const math =
+    product === "cash" && mathBase.yearOneReturn > 0
+      ? { ...mathBase, paybackYears: price / mathBase.yearOneReturn }
+      : mathBase;
   const tiles: { label: string; value: string }[] = [];
   let showNet = false;
   const pushSavings = (label: string, value: number, digits = 2) => {

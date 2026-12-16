@@ -42,7 +42,7 @@ export type BatteryOffer = {
   price: number;
   /**
    * Each additional battery price. Absent on offers saved before per-battery pricing. For those the
-   * stored `price` is the total for all the batteries, so saved proposals and shared links keep their amounts.
+   * stored `price` is the first battery price, unless it equals count x 13,777 (the old count reset), when it is the old total.
    */
   additionalPrice?: number;
 };
@@ -62,11 +62,17 @@ export function isLegacyBatteryOffer(offer: Pick<BatteryOffer, "additionalPrice"
 
 /**
  * Battery total for a brand: first battery price + each additional battery price x (count - 1).
- * Used by the proposal and the contract so they always match. A legacy offer keeps its stored total.
+ * Used by the proposal and the contract so they always match.
  */
 export function batteryOfferTotal(brand: (typeof BATTERY_BRANDS)[number], offer: BatteryOffer, count = batteryCountFor(brand, offer)): number {
-  if (isLegacyBatteryOffer(offer)) return Math.round((offer.price || 0) * 100) / 100;
   const n = Math.max(1, Math.round(count));
+  if (isLegacyBatteryOffer(offer)) {
+    // Saved before per-battery pricing. A stored price equal to count x 13,777 (the old count reset) is the old total.
+    // Any other stored price is the first battery price, so the additional batteries are added.
+    const stored = Math.round((offer.price || 0) * 100) / 100;
+    if (n > 1 && stored === n * BATTERY_EACH_PRICE) return stored;
+    return Math.round((stored + batteryAdditionalPrice(offer) * (n - 1)) * 100) / 100;
+  }
   return Math.round(((offer.price || 0) + batteryAdditionalPrice(offer) * (n - 1)) * 100) / 100;
 }
 
@@ -325,6 +331,29 @@ export function selectedBatteryOffers(draft: ProposalDraft): { brand: (typeof BA
 export function batteryOfferDollars(draft: ProposalDraft): number {
   if (!proposalIncludesBattery(draft)) return 0;
   return roundMoney(selectedBatteryOffers(draft).reduce((sum, item) => sum + batteryOfferTotal(item.brand, item.offer), 0));
+}
+
+/** Add-ons for one selected brand: Tesla Expansion Pack, Franklin Generator Smart Module. */
+export function batteryAddOnDollars(draft: ProposalDraft, brandId: BatteryBrandId): number {
+  if (!proposalIncludesBattery(draft)) return 0;
+  if (brandId === "tesla" && draft.batteryOffers?.tesla?.selected === true && draft.teslaExpansionPack) {
+    return draft.teslaExpansionPackPrice || 0;
+  }
+  if (brandId === "franklin" && draft.batteryOffers?.franklin?.selected === true && draft.generatorSmartModule) {
+    return draft.generatorSmartModulePrice || 0;
+  }
+  return 0;
+}
+
+/** All selected batteries including their add-ons. Proposal display only. */
+export function batteryWithAddOnsDollars(draft: ProposalDraft): number {
+  if (!proposalIncludesBattery(draft)) return 0;
+  return roundMoney(
+    selectedBatteryOffers(draft).reduce(
+      (sum, item) => sum + batteryOfferTotal(item.brand, item.offer) + batteryAddOnDollars(draft, item.brand.id),
+      0,
+    ),
+  );
 }
 
 export function extrasDollars(draft: ProposalDraft): number {
