@@ -3,6 +3,7 @@ import { ImagePlus, Printer, Save, Send, Trash2 } from "lucide-react";
 import { ProposalDocument } from "@/components/proposal-document";
 import { ProposalSendDialog } from "@/components/proposal-send-dialog";
 import { ContractPanel } from "@/components/contract-panel";
+import { TileImageSettings } from "@/components/tile-image-settings";
 import {
   ADDERS,
   BATTERIES,
@@ -998,6 +999,7 @@ export function ProposalStudio() {
           </section>
           <AgreementSnapshot draft={draft} />
           <ContractPanel draft={draft} />
+          <TileImageSettings />
           <div className="lg:col-span-2">
             <button
               type="button"
