@@ -1,4 +1,4 @@
-import { del, put, BlobNotFoundError } from "@vercel/blob";
+import { put, BlobNotFoundError } from "@vercel/blob";
 import {
   blobRequestOptions,
   blobAccessFromEnv,
@@ -11,6 +11,8 @@ import { TILE_DEFAULT_PNG_BASE64 } from "@/lib/tile-default-image";
 
 /** Company-wide Lifetime Warranties tile image. One object, overwritten on each upload. */
 export const WARRANTY_TILE_PATH = "settings/warranty-tile";
+/** Reset marker. Reset writes it after the image upload time, so the default shows without deleting the image. */
+export const WARRANTY_TILE_STATE_PATH = "settings/warranty-tile-state.json";
 export const WARRANTY_TILE_DEFAULT = "/brand/tile-default.png";
 export const WARRANTY_TILE_MAX_BYTES = 10 * 1024 * 1024;
 
@@ -32,17 +34,17 @@ export function sniffImageType(bytes: Uint8Array): WarrantyTileType | null {
   return null;
 }
 
-async function readTile(): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+async function readPath(pathname: string): Promise<{ bytes: Uint8Array; contentType: string; uploadedAt: number } | null> {
   if (!blobConfigured(process.env)) return null;
   const first = blobAccessFromEnv(process.env);
   for (const access of [first, oppositeBlobAccess(first)]) {
     try {
-      const result = await get(WARRANTY_TILE_PATH, { ...blobRequestOptions(access, process.env), useCache: false });
+      const result = await get(pathname, { ...blobRequestOptions(access, process.env), useCache: false });
       if (result && result.statusCode === 200 && result.stream) {
         const bytes = new Uint8Array(await new Response(result.stream).arrayBuffer());
         const contentType = result.blob.contentType || "application/octet-stream";
-        if (!contentType.startsWith("image/")) return null;
-        return { bytes, contentType };
+        const uploadedAt = new Date(result.blob.uploadedAt ?? 0).getTime() || 0;
+        return { bytes, contentType, uploadedAt };
       }
     } catch (error) {
       if (error instanceof BlobNotFoundError) continue;
@@ -50,6 +52,21 @@ async function readTile(): Promise<{ bytes: Uint8Array; contentType: string } | 
     }
   }
   return null;
+}
+
+async function readTile(): Promise<{ bytes: Uint8Array; contentType: string } | null> {
+  const tile = await readPath(WARRANTY_TILE_PATH);
+  if (!tile || !tile.contentType.startsWith("image/")) return null;
+  const state = await readPath(WARRANTY_TILE_STATE_PATH);
+  if (state) {
+    try {
+      const parsed = JSON.parse(new TextDecoder().decode(state.bytes)) as { resetAt?: number };
+      if (typeof parsed.resetAt === "number" && parsed.resetAt >= tile.uploadedAt) return null;
+    } catch {
+      // Ignore a bad marker.
+    }
+  }
+  return { bytes: tile.bytes, contentType: tile.contentType };
 }
 
 export async function warrantyTileResponse(method: string): Promise<Response> {
@@ -126,12 +143,17 @@ export async function warrantyTileReset(request: Request): Promise<Response> {
   if (crossSite(request.headers, "DELETE")) return json(403, { error: "Forbidden" });
   if (!blobConfigured(process.env)) return json(503, { error: "Image storage is not connected." });
   try {
-    await withBlobAccess(process.env, (access) => del(WARRANTY_TILE_PATH, blobRequestOptions(access, process.env)));
+    await withBlobAccess(process.env, (access) =>
+      put(WARRANTY_TILE_STATE_PATH, JSON.stringify({ resetAt: Date.now() }), {
+        ...blobRequestOptions(access, process.env),
+        contentType: "application/json",
+        addRandomSuffix: false,
+        allowOverwrite: true,
+      }),
+    );
   } catch (error) {
-    if (!(error instanceof BlobNotFoundError)) {
-      console.error("[warranty-tile] reset failed", error instanceof Error ? error.name : "Error");
-      return json(500, { error: "The image could not be reset. Try again." });
-    }
+    console.error("[warranty-tile] reset failed", error instanceof Error ? error.name : "Error");
+    return json(500, { error: "The image could not be reset. Try again." });
   }
   return json(200, { uploaded: false });
 }
