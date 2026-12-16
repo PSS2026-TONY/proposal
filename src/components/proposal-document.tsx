@@ -23,6 +23,7 @@ import {
   proposalIncludesBattery,
   proposalIncludesRoof,
   proposalIncludesSolar,
+  pvSystemDollars,
   selectedBatteryOffers,
   selectedProducts,
   systemComponentRows,
@@ -192,6 +193,12 @@ export function ProposalDocument({ draft }: { draft: ProposalDraft }) {
             </div>
           </div>
         </div>
+        <dl className="mt-3 space-y-2 text-sm" data-testid="solar-price">
+          <div className="flex justify-between gap-4 py-2">
+            <dt className="font-semibold">Solar system · {(draft.systemKw || 0).toFixed(3)} kW</dt>
+            <dd className="font-semibold tabular-nums">{money(pvSystemDollars(draft, "cash"))}</dd>
+          </div>
+        </dl>
       </section>
       ) : null}
 
